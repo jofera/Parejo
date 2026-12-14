@@ -768,14 +768,16 @@ async function rankingView() {
 }
 
 /* ---------- ajustes ---------- */
-function taskEditSheet(t, presetParent = null) {
+// `from` precarga los campos al crear (lo usa «Duplicar»): no es la tarea que se edita.
+function taskEditSheet(t, presetParent = null, from = null) {
   sheet((close) => {
+    const base = t || from || {};
     const err = h('p', { class: 'err' });
-    const emoji = h('input', { type: 'text', value: t?.emoji || '🏠', maxlength: '8', 'aria-label': 'Icono' });
-    const name = h('input', { type: 'text', value: t?.name || '', maxlength: '40', placeholder: 'Nombre de la tarea' });
-    const min = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '240', value: t?.default_min || 20 });
+    const emoji = h('input', { type: 'text', value: base.emoji || '🏠', maxlength: '8', 'aria-label': 'Icono' });
+    const name = h('input', { type: 'text', value: base.name || '', maxlength: '40', placeholder: 'Nombre de la tarea' });
+    const min = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '240', value: base.default_min || 20 });
     const hasKids = !!t && isGroup(t);
-    const parentOfNew = t ? t.parent_id : presetParent;
+    const parentOfNew = t ? t.parent_id : (presetParent ?? from?.parent_id ?? null);
     const parentSel = h('select', { 'aria-label': 'Dentro de', disabled: hasKids },
       h('option', { value: '' }, 'Ninguno (tarea suelta)'),
       S.tasks.filter((p) => !p.parent_id && p.id !== t?.id).map((p) =>
@@ -799,6 +801,7 @@ function taskEditSheet(t, presetParent = null) {
           : 'Elige un grupo para hacerla subtarea (p. ej. «Tender» dentro de «Colada»). Si el grupo elegido ya tenía registros propios, se conservan, pero a partir de ahora se apunta en sus subtareas.'),
         err,
         h('button', { class: 'btn', onclick: () => save() }, 'Guardar'),
+        t && !hasKids && h('button', { class: 'btn ghost', onclick: () => { close(); taskEditSheet(null, t.parent_id, t); } }, 'Duplicar'),
         t && h('button', { class: 'btn danger', onclick: () => save({ archived: !t.archived }) },
           t.archived ? 'Volver a mostrar' : hasKids ? `Ocultar el grupo y sus ${liveChildren(t).length} subtareas` : 'Ocultar tarea')),
     ];
