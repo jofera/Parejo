@@ -698,7 +698,7 @@ async function rankingView() {
     ? h('section', { class: 'card' },
         h('h2', null, `Últimas ${w.counted} semanas`),
         h('div', { class: 'stat' }, h('span', null, 'Semanas equilibradas'), h('b', null, String(w.balanced))),
-        S.users.map((u) => h('div', { class: 'stat' }, h('span', null, `Semanas en cabeza de ${u.name}`), h('b', null, String(w.led[u.id] || 0)))))
+        S.users.map((u) => h('div', { class: 'stat' }, h('span', null, `Semanas con más de ${u.name}`), h('b', null, String(w.led[u.id] || 0)))))
     : null;
 
   // Se suma por grupo (p. ej. «Colada»), con el detalle de sus subtareas debajo.
