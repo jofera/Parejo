@@ -419,13 +419,20 @@ function pendingSheet(e) {
 }
 
 // Hoja de una tarea: día, duración (la habitual viene marcada), comentario y Guardar.
+// La duración libre vive en el chip «Otros»: al elegirlo aparece un contador editable (±5 min).
+const CUSTOM_KEY = 'parejo.customMin';
+const loadCustom = (id) => { try { return JSON.parse(localStorage.getItem(CUSTOM_KEY) || '{}')[id] || null; } catch { return null; } };
+const saveCustom = (id, m) => { try { const o = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '{}'); o[id] = m; localStorage.setItem(CUSTOM_KEY, JSON.stringify(o)); } catch { /* sin almacenamiento */ } };
+
 function taskSheet(t) {
   const today = dateStr(serverNow());
   const yesterday = dateStr(serverNow() - 864e5);
   let day = today;
   let minutes = t.default_min || null;
+  let otros = false;
   const base = [10, 15, 30, 45, 60, 90, 120];
-  const mins = [...new Set([t.default_min, ...base].filter(Boolean))].sort((a, b) => a - b).slice(0, 8);
+  // 7 fijas + «Otros» = 4 columnas × 2 filas
+  const mins = [...new Set([t.default_min, ...base].filter(Boolean))].sort((a, b) => a - b).slice(0, 7);
 
   sheet((close) => {
     const err = h('p', { class: 'err' });
@@ -442,22 +449,50 @@ function taskSheet(t) {
     }
 
     const btns = {};
-    const custom = h('input', {
-      type: 'number', inputmode: 'numeric', min: '1', max: '720', placeholder: 'Minutos', 'aria-label': 'Otra duración en minutos',
-      oninput: () => {
-        const m = Math.round(Number(custom.value));
-        if (custom.value !== '' && m >= 1) { minutes = m; mark(null); } else if (custom.value === '') { minutes = null; mark(null); }
-      },
+    const mark = () => {
+      for (const [k, el] of Object.entries(btns)) el.setAttribute('aria-pressed', String(!otros && Number(k) === minutes));
+      otrosBtn.setAttribute('aria-pressed', String(otros));
+    };
+
+    // Contador de la duración libre: el número se puede escribir; ± va de 5 en 5.
+    const stepIn = h('input', {
+      type: 'number', inputmode: 'numeric', min: '1', max: '720', 'aria-label': 'Duración libre en minutos',
+      oninput: () => { const m = Math.round(Number(stepIn.value)); if (m >= 1) { minutes = Math.min(720, m); mark(); } },
       onkeydown: (ev) => { if (ev.key === 'Enter') save(); },
     });
-    const mark = (m) => { for (const [k, el] of Object.entries(btns)) el.setAttribute('aria-pressed', String(Number(k) === m)); };
-    const choose = (m) => { minutes = m; custom.value = ''; mark(m); err.textContent = ''; };
+    const stepBy = (d) => {
+      const from = Number(stepIn.value) || t.default_min || 15;
+      const m = Math.min(720, Math.max(1, from + d));
+      stepIn.value = String(m); minutes = m; mark();
+    };
+    const stepBtn = (label, d, aria) => {
+      const b = h('button', { type: 'button', class: 'step', 'aria-label': aria }, label);
+      let hold = null, rep = null;
+      const stop = () => { clearTimeout(hold); clearInterval(rep); hold = rep = null; };
+      b.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault(); stepBy(d);
+        hold = setTimeout(() => { rep = setInterval(() => stepBy(d), 120); }, 400);
+      });
+      for (const e of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(e, stop);
+      b.addEventListener('click', (ev) => ev.preventDefault());
+      return b;
+    };
+    const stepper = h('div', { class: 'stepper', hidden: true },
+      stepBtn('−', -5, 'Restar 5 minutos'), stepIn, h('span', { class: 'unit' }, 'min'), stepBtn('+', 5, 'Sumar 5 minutos'));
+    const otrosBtn = h('button', { class: 'otros', 'aria-pressed': 'false', onclick: () => {
+      otros = true;
+      const v = loadCustom(t.id) || minutes || t.default_min || 15;
+      stepIn.value = String(v); minutes = v; mark(); stepper.hidden = false;
+    } }, 'Otros');
+
+    const choose = (m) => { minutes = m; otros = false; stepper.hidden = true; mark(); err.textContent = ''; };
 
     const note = h('input', { type: 'text', maxlength: '200', autocomplete: 'off', placeholder: 'p. ej. cena, lasaña…', 'aria-label': 'Comentario' });
     const suggestions = (S.notes[t.id] || []).map((n) => h('button', { class: 'chip', onclick: () => { note.value = n; } }, n));
 
     function save() {
       if (!(minutes >= 1)) { err.textContent = 'Elige cuánto has tardado.'; return; }
+      if (otros) saveCustom(t.id, minutes);
       close(); quickLog(t, minutes, day, { note: note.value.trim() });
     }
 
@@ -473,8 +508,8 @@ function taskSheet(t) {
       h('div', { class: 'chips', style: 'margin-top:10px' }, chips.hoy, chips.ayer, chips.otro),
       h('div', { style: 'margin-top:10px' }, dateWrap),
       h('h3', null, '¿Cuánto has tardado?'),
-      h('div', { class: 'mins' }, minBtns),
-      h('div', { class: 'form', style: 'margin-top:12px' }, h('label', null, 'Otra duración (minutos)', custom)),
+      h('div', { class: 'mins' }, minBtns, otrosBtn),
+      stepper,
       h('div', { class: 'form', style: 'margin-top:12px' },
         h('label', null, 'Comentario (opcional)', note),
         suggestions.length ? h('div', { class: 'chips' }, suggestions) : null),
