@@ -152,7 +152,7 @@ Pensada para una red doméstica con dos personas de confianza. La API identifica
 
 ## Estado
 
-La API, el historial de ediciones, el reparto y el registro por duración y día están probados (pruebas automáticas y recorridos en un navegador móvil simulado). De la integración con Home Assistant se han verificado el endpoint, las plantillas de los sensores y el comando de apuntar contra la API real, pero **aún no contra un Home Assistant real**. Tampoco se ha probado todavía la imagen Docker.
+La API, el historial de ediciones, el reparto y el registro por duración y día están probados (pruebas automáticas y recorridos en un navegador móvil simulado). De la integración con Home Assistant se ha verificado el endpoint `/api/ha` (también contra la app en producción) y las plantillas de los sensores, pero **aún no contra un Home Assistant real**. La imagen Docker es la que corre en producción en el NAS.
 
 ## Licencia
 
