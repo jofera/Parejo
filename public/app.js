@@ -481,12 +481,12 @@ function taskSheet(t) {
 
   sheet((close) => {
     const err = h('p', { class: 'err' });
-    const dateIn = h('input', { type: 'date', value: yesterday, max: today, 'aria-label': 'Día', onchange: () => pick('otro') });
+    const dateIn = h('input', { type: 'date', value: today, max: today, 'aria-label': 'Día', onchange: () => pick('otro') });
     const dateWrap = h('div', { hidden: true }, dateIn);
-    const timerBtn = h('button', { class: 'btn ghost', style: 'width:auto;padding:0 20px', onclick: () => { close(); startTimer(t, note.value); } }, '▶  Cronómetro');
+    const timerBtn = h('button', { class: 'btn ghost', style: 'width:100%', onclick: () => { close(); startTimer(t, note.value); } }, '▶  Cronómetro');
     const chips = {};
     const pick = (mode) => {
-      day = mode === 'hoy' ? today : mode === 'ayer' ? yesterday : (dateIn.value || yesterday);
+      day = mode === 'hoy' ? today : mode === 'ayer' ? yesterday : (dateIn.value || today);
       for (const [k, el] of Object.entries(chips)) el.setAttribute('aria-pressed', String(k === mode));
       dateWrap.hidden = mode !== 'otro';
       timerBtn.hidden = mode !== 'hoy'; // el cronómetro solo tiene sentido para ahora
@@ -514,7 +514,7 @@ function taskSheet(t) {
         h('button', { class: 'btn ghost', onclick: saveTimes }, 'Guardar con estas horas')));
 
     const custom = h('input', {
-      type: 'number', inputmode: 'numeric', min: '1', max: '720', placeholder: 'Otra duración (minutos)', 'aria-label': 'Otra duración en minutos',
+      type: 'number', inputmode: 'numeric', min: '1', max: '720', placeholder: 'Otros minutos', 'aria-label': 'Otra duración en minutos',
       onkeydown: (ev) => { if (ev.key === 'Enter') saveCustom(); },
     });
     const saveCustom = () => {
@@ -533,11 +533,11 @@ function taskSheet(t) {
         return h('button', { class: m === t.default_min ? 'habit' : '', onclick: () => { close(); quickLog(t, m, day, { note: note.value }); } },
           big, small && ` ${small}`, m === t.default_min && h('small', null, 'habitual'));
       })),
-      h('div', { class: 'two', style: 'grid-template-columns:1fr auto;margin-top:10px' },
-        custom, timerBtn),
+      h('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px;align-items:stretch' },
+        custom, h('button', { class: 'btn', style: 'width:auto;min-height:44px;padding:0 18px', onclick: saveCustom }, 'Añadir')),
+      h('div', { style: 'margin-top:10px' }, timerBtn),
       err,
       details,
-      h('div', { class: 'stack' }, h('button', { class: 'btn', onclick: saveCustom }, 'Guardar')),
     ];
   });
 }
