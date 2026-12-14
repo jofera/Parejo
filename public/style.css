@@ -217,3 +217,16 @@ details.more[open] > summary::before { content: '－ '; }
 .statusbar.update { background: var(--accent); color: #fff; }
 .statusbar.update small { color: rgba(255, 255, 255, .85); }
 .hint.ver { text-align: center; margin-top: 18px; font-size: .78rem; }
+
+/* Menú «Más»: portada con secciones y subsecciones con barra de vuelta */
+.row.menu { padding: 14px 0; }
+.row.menu .main b { font-size: 1rem; }
+.row .chev { color: var(--muted); font-size: 1.15rem; line-height: 1; padding-left: 6px; }
+.row.group .main b { font-weight: 600; }
+.row.open { padding-bottom: 6px; }
+.top.sub { justify-content: flex-start; align-items: center; gap: 2px; }
+.top.sub h1 { font-size: 1.3rem; }
+.top .back { color: var(--accent); font-size: 1.9rem; line-height: 1; width: 36px; height: 36px; margin-left: -8px; border-radius: 50%; }
+.top .right { margin-left: auto; color: var(--accent); font-weight: 650; font-size: .95rem; padding: 10px 6px; }
+.link.subadd { margin-left: 28px; padding: 8px 0 12px; font-size: .9rem; }
+.card .row.group:first-child { border-top: 0; }

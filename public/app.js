@@ -37,6 +37,8 @@ const S = {
   users: [], tasks: [], notes: {}, active: [], settings: {}, week: null, today: [], order: null,
   skew: 0, histKind: 'week', histOpen: null, histTask: null, rankPeriod: 'week', renderToken: 0,
   offline: false, snapAt: null, update: false,
+  // Menú «Más»: la sección abierta (null = portada) y qué grupos están desplegados en Tareas.
+  morePage: null, openGroups: new Set(), openArchived: false,
 };
 
 // Si el servidor no responde (sin red, fuera de casa, NAS apagado) el error lleva `offline: true`.
@@ -766,17 +768,18 @@ async function rankingView() {
 }
 
 /* ---------- ajustes ---------- */
-function taskEditSheet(t) {
+function taskEditSheet(t, presetParent = null) {
   sheet((close) => {
     const err = h('p', { class: 'err' });
     const emoji = h('input', { type: 'text', value: t?.emoji || '🏠', maxlength: '8', 'aria-label': 'Icono' });
     const name = h('input', { type: 'text', value: t?.name || '', maxlength: '40', placeholder: 'Nombre de la tarea' });
     const min = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '240', value: t?.default_min || 20 });
     const hasKids = !!t && isGroup(t);
+    const parentOfNew = t ? t.parent_id : presetParent;
     const parentSel = h('select', { 'aria-label': 'Dentro de', disabled: hasKids },
       h('option', { value: '' }, 'Ninguno (tarea suelta)'),
       S.tasks.filter((p) => !p.parent_id && p.id !== t?.id).map((p) =>
-        h('option', { value: p.id, selected: t?.parent_id === p.id }, `${p.emoji} ${p.name}`)));
+        h('option', { value: p.id, selected: parentOfNew === p.id }, `${p.emoji} ${p.name}`)));
     const save = async (extra = {}) => {
       try {
         const body = { emoji: emoji.value, name: name.value, default_min: Number(min.value), ...extra };
@@ -786,7 +789,7 @@ function taskEditSheet(t) {
       } catch (x) { err.textContent = x.message; }
     };
     return [
-      h('h2', null, t ? 'Editar tarea' : 'Nueva tarea'),
+      h('h2', null, t ? 'Editar tarea' : presetParent ? 'Nueva subtarea' : 'Nueva tarea'),
       h('div', { class: 'form', style: 'margin-top:12px' },
         h('div', { class: 'two', style: 'grid-template-columns:90px 1fr' }, h('label', null, 'Icono', emoji), h('label', null, 'Nombre', name)),
         hasKids ? null : h('label', null, 'Duración habitual (minutos)', min),
@@ -801,34 +804,90 @@ function taskEditSheet(t) {
   });
 }
 
+/* ---------- ajustes (Más) ---------- */
+// Portada del menú: tres secciones cortas en vez de una lista larga con todo mezclado.
+// Volver a pulsar «Más» en la barra de abajo devuelve siempre a esta portada.
 async function moreView() {
-  const me = user(S.me);
+  if (S.morePage === 'tasks') return tasksSettingsView();
+  if (S.morePage === 'people') return peopleView();
+  if (S.morePage === 'avisos') return pushSettingsView();
+
   let ver = store.get('ver') || '';
   try { ver = (await api('/api/version')).version; store.set('ver', ver); } catch { /* sin conexión: la última conocida */ }
-  const names = S.users.map((u) => h('label', null, `Nombre de la persona ${u.id === S.me ? '(tú)' : ''}`,
-    h('input', { type: 'text', value: u.name, maxlength: '30', onchange: (ev) => api(`/api/users/${u.id}`, { method: 'PATCH', body: { name: ev.target.value } }).then(reload).catch(fail) })));
+  const live = S.tasks.filter((t) => !t.archived);
+  const roots = live.filter((t) => !t.parent_id);
+  return h('div', { class: 'view' },
+    h('div', { class: 'top' }, h('h1', null, 'Más')),
+    h('section', { class: 'card' }, h('div', { class: 'form' },
+      menuRow('🗂️', 'Tareas', `${roots.length} tareas · crear, editar y ocultar`, 'tasks'),
+      menuRow('👤', 'Personas', S.users.map((u) => u.name).join(' y '), 'people'),
+      menuRow('🔔', 'Avisos', await pushState(), 'avisos'))),
+    ver && h('p', { class: 'hint ver' }, `Versión ${ver}${S.update ? ' · hay una nueva, recarga para usarla' : ''}`));
+}
 
+const menuRow = (icon, title, sub, page) => h('button', { class: 'row menu', onclick: () => { S.morePage = page; scrollTo(0, 0); render(); } },
+  h('span', { class: 'em' }, icon),
+  h('span', { class: 'main' }, h('b', null, title), h('span', null, sub)),
+  h('span', { class: 'chev' }, '›'));
+
+const backBar = (title, right) => h('div', { class: 'top sub' },
+  h('button', { class: 'back', 'aria-label': 'Volver a Más', onclick: () => { S.morePage = null; scrollTo(0, 0); render(); } }, '‹'),
+  h('h1', null, title),
+  right || null);
+
+// Tareas: una fila por grupo, plegada; al abrirla aparecen sus subtareas y «＋ Añadir subtarea».
+function tasksSettingsView() {
+  const live = S.tasks.filter((t) => !t.archived);
+  const roots = live.filter((t) => !t.parent_id).sort((a, b) => a.sort - b.sort);
   const archived = S.tasks.filter((t) => t.archived);
+
   const taskRow = (t) => h('button', { class: `row${t.parent_id ? ' child' : ''}`, onclick: () => taskEditSheet(t) },
     h('span', { class: 'em' }, t.emoji),
     h('span', { class: 'main' }, h('b', null, t.name),
-      h('span', null, isGroup(t) ? `Grupo · ${childrenOf(t.id).length} subtareas` : `${t.parent_id ? `En «${parentOf(t)?.name}» · ` : ''}Habitual: ${t.default_min} min`)),
+      h('span', null, isGroup(t) ? `${childrenOf(t.id).length} subtareas` : `Habitual: ${t.default_min} min`)),
     h('span', { class: 'edit' }, '✎'));
-  // Tareas sueltas y grupos, cada grupo seguido de sus subtareas.
-  const ordered = S.tasks.filter((t) => !t.archived && !t.parent_id).flatMap((t) => [t, ...childrenOf(t.id).filter((c) => !c.archived)]);
+
+  const groupBlock = (g) => {
+    const kids = childrenOf(g.id).filter((c) => !c.archived);
+    const open = S.openGroups.has(g.id);
+    return [
+      h('button', { class: `row group${open ? ' open' : ''}`, 'aria-expanded': open ? 'true' : 'false',
+        onclick: () => { if (open) S.openGroups.delete(g.id); else S.openGroups.add(g.id); render(); } },
+        h('span', { class: 'em' }, g.emoji),
+        h('span', { class: 'main' }, h('b', null, g.name), h('span', null, `${kids.length} subtareas`)),
+        h('span', { class: 'chev' }, open ? '▾' : '▸')),
+      open && kids.map((c) => taskRow(c)),
+      open && h('button', { class: 'link left subadd', onclick: () => taskEditSheet(null, g.id) }, '+ Añadir subtarea'),
+    ];
+  };
 
   return h('div', { class: 'view' },
-    h('div', { class: 'top' }, h('h1', null, 'Más')),
-    h('section', { class: 'card' }, h('h2', null, 'Tareas'),
-      ordered.map(taskRow),
-      h('button', { class: 'link', onclick: () => taskEditSheet(null) }, '＋ Nueva tarea'),
-      archived.length > 0 && [h('h2', { style: 'margin-top:10px' }, 'Ocultas'), archived.map(taskRow)]),
-    await pushCard(),
-    h('section', { class: 'card' }, h('h2', null, 'Personas'),
-      h('div', { class: 'form' }, names,
-        h('p', { class: 'hint' }, `Estás usando la app como ${me.name}.`),
-        h('button', { class: 'btn ghost', onclick: async () => { await pushOff().catch(() => {}); store.del('me'); S.me = null; S.order = null; start(); } }, 'No soy yo: cambiar de persona'),
-        ver && h('p', { class: 'hint ver' }, `Versión ${ver}${S.update ? ' · hay una nueva, recarga para usarla' : ''}`))));
+    backBar('Tareas', h('button', { class: 'right', onclick: () => taskEditSheet(null) }, '+ Nueva')),
+    h('section', { class: 'card' },
+      roots.map((t) => (isGroup(t) ? groupBlock(t) : taskRow(t))),
+      archived.length === 0 ? null : h('button', { class: `row group${S.openArchived ? ' open' : ''}`, 'aria-expanded': S.openArchived ? 'true' : 'false',
+        onclick: () => { S.openArchived = !S.openArchived; render(); } },
+        h('span', { class: 'em' }, '🗄️'),
+        h('span', { class: 'main' }, h('b', null, 'Ocultas'), h('span', null, `${archived.length} ${archived.length === 1 ? 'tarea' : 'tareas'}`)),
+        h('span', { class: 'chev' }, S.openArchived ? '▾' : '▸')),
+      S.openArchived && archived.map((t) => taskRow(t))),
+    h('p', { class: 'hint' }, 'Los grupos no se apuntan: se apunta en cada subtarea.'));
+}
+
+function peopleView() {
+  const me = user(S.me);
+  const names = S.users.map((u) => h('label', null, `Nombre de la persona ${u.id === S.me ? '(tú)' : ''}`,
+    h('input', { type: 'text', value: u.name, maxlength: '30', onchange: (ev) => api(`/api/users/${u.id}`, { method: 'PATCH', body: { name: ev.target.value } }).then(reload).catch(fail) })));
+  return h('div', { class: 'view' },
+    backBar('Personas'),
+    h('section', { class: 'card' }, h('div', { class: 'form' }, names,
+      h('p', { class: 'hint' }, `Estás usando la app como ${me.name}.`),
+      h('button', { class: 'btn ghost', onclick: async () => { await pushOff().catch(() => {}); store.del('me'); S.me = null; S.order = null; start(); } }, 'No soy yo: cambiar de persona'))));
+}
+
+async function pushSettingsView() {
+  return h('div', { class: 'view' }, backBar('Avisos'),
+    h('section', { class: 'card' }, h('div', { class: 'form' }, ...await pushBody())));
 }
 
 /* ---------- avisos push ---------- */
@@ -862,8 +921,15 @@ async function pushResync() {
   try { const sub = await pushSub(); if (sub) await api('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } }); } catch { /* sin conexión: otra vez será */ }
 }
 
-async function pushCard() {
-  const card = (...kids) => h('section', { class: 'card' }, h('h2', null, 'Avisos'), h('div', { class: 'form' }, ...kids));
+// Estado de los avisos en este móvil, en una palabra (para la portada del menú).
+async function pushState() {
+  if (!pushSupported()) return 'No disponible';
+  if (Notification.permission === 'denied') return 'Bloqueados';
+  try { return (await pushSub()) ? 'Activados' : 'Desactivados'; } catch { return 'Desactivados'; }
+}
+
+async function pushBody() {
+  const card = (...kids) => kids;
   const o = other();
   if (!pushSupported()) {
     return card(h('p', { class: 'hint' }, !window.isSecureContext
@@ -893,7 +959,7 @@ const TABS = [['home', '🏠', 'Inicio'], ['history', '📅', 'Historial'], ['ra
 
 function nav() {
   return h('nav', { 'aria-label': 'Secciones' }, h('div', { class: 'inner' }, TABS.map(([k, ic, label]) =>
-    h('button', { 'aria-current': S.tab === k ? 'page' : null, onclick: () => { if (S.tab !== k) { S.tab = k; scrollTo(0, 0); render(); } } },
+    h('button', { 'aria-current': S.tab === k ? 'page' : null, onclick: () => { if (S.tab !== k || S.morePage) { S.tab = k; S.morePage = null; scrollTo(0, 0); render(); } } },
       h('span', { class: 'ic' }, ic), label))));
 }
 

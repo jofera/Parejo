@@ -26,7 +26,7 @@ Si quieres, antes de guardar escribe un **comentario** («cena, lasaña», «com
 
 - **Apuntar por duración**: tarea → duración → *Guardar*. También puedes escribir otra duración a mano, o apuntar un día distinto de hoy («Ayer» / «Otro día»).
 - **Comentarios** por registro, con sugerencias de los que más usas en cada tarea.
-- **Grupos de tareas**: una tarea puede tener subtareas (p. ej. «Ropa» → poner la lavadora, tender, recoger, doblar, planchar). Se apunta siempre en la subtarea; el reparto suma por grupo y detalla cada parte. Se crean desde *Más → Tareas* eligiendo «Dentro de».
+- **Grupos de tareas**: una tarea puede tener subtareas (p. ej. «Ropa» → poner la lavadora, tender, recoger, doblar, planchar). Se apunta siempre en la subtarea; el reparto suma por grupo y detalla cada parte. Se crean desde *Más → Tareas*: los grupos van plegados y al abrirlos hay **+ Añadir subtarea**.
 - **Reparto**: el del día, en la pantalla de inicio, y el de cada semana, mes y año en el historial.
 - **Historial por tareas**: al abrir un periodo ves un **resumen por tarea** (cuánto ha hecho cada uno) y, al tocar una, sus registros.
 - **Sin conexión**: si el móvil no llega al servidor, lo que apuntas se guarda en el móvil, se ve marcado como pendiente y se envía solo al volver la conexión o al reabrir la app, sin duplicados. La última pantalla queda guardada para consultarla. Para que la app *abra* sin conexión hace falta servirla por HTTPS (ver abajo).
@@ -37,9 +37,9 @@ Si quieres, antes de guardar escribe un **comentario** («cena, lasaña», «com
 
 Fuera de esta versión: asignación automática de tareas, pesos por esfuerzo y varios hogares.
 
-| Reparto | Más |
-|:---:|:---:|
-| ![Reparto](docs/img/04-reparto.png) | ![Más](docs/img/05-mas.png) |
+| Reparto | Más | Tareas |
+|:---:|:---:|:---:|
+| ![Reparto](docs/img/04-reparto.png) | ![Más](docs/img/05-mas.png) | ![Tareas](docs/img/06-tareas.png) |
 
 ## Instalación
 
