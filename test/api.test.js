@@ -158,7 +158,7 @@ test('mensaje semanal', () => {
   const users = [{ id: 1, name: 'Ana' }, { id: 2, name: 'Luis' }];
   assert.match(weeklyMessage(users, { 1: 0, 2: 0 }), /ninguna tarea/);
   assert.match(weeklyMessage(users, { 1: 100 * 60000, 2: 95 * 60000 }), /equilibrado/);
-  assert.match(weeklyMessage(users, { 1: 200 * 60000, 2: 100 * 60000 }), /Ana ha dedicado 1 h 40 min más/);
+  assert.match(weeklyMessage(users, { 1: 200 * 60000, 2: 100 * 60000 }), /Diferencia de 1 h 40 min/);
 });
 
 test('sin claves de push no hay rutas de avisos; ya no existe el registro con horas', async () => {
@@ -331,4 +331,19 @@ test('alargar la duración de un registro reciente conserva el fin', async () =>
   assert.equal(r.status, 200);
   assert.equal(r.data.entry.end, end);
   assert.equal(Math.round((r.data.entry.end - r.data.entry.start) / 60000), 45);
+});
+
+test('el detalle de un periodo no se corta en 500 registros', async () => {
+  const day = '2026-10-05';
+  for (let i = 0; i < 505; i++) {
+    const m = 6 * 60 + i; // un minuto cada vez, desde las 06:00
+    const t = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+    const r = await call('POST', '/api/entries/quick', 1, { task: 1, day, from: t(m), to: t(m + 1) });
+    assert.equal(r.status, 200);
+  }
+  const from = new Date(2026, 9, 5).getTime(), to = new Date(2026, 9, 6).getTime();
+  const def = await call('GET', `/api/entries?from=${from}&to=${to}`, 1);
+  assert.equal(def.data.entries.length, 500);
+  const all = await call('GET', `/api/entries?from=${from}&to=${to}&limit=20000`, 1);
+  assert.equal(all.data.entries.length, 505);
 });

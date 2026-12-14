@@ -266,7 +266,8 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     me(req);
     const from = Number(q.get('from')) || 0;
     const to = Number(q.get('to')) || now() + MIN;
-    const rows = all(`${ENTRY_SQL} WHERE deleted = 0 AND start_ts >= ? AND start_ts < ? ORDER BY start_ts DESC LIMIT 500`, from, to);
+    const limit = Math.min(Math.max(Math.floor(Number(q.get('limit'))) || 500, 1), 20000);
+    const rows = all(`${ENTRY_SQL} WHERE deleted = 0 AND start_ts >= ? AND start_ts < ? ORDER BY start_ts DESC LIMIT ?`, from, to, limit);
     return { entries: rows.map(entryOut) };
   });
 
