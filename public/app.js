@@ -3,7 +3,6 @@
 
 const $app = document.getElementById('app');
 const $layer = document.getElementById('layer');
-const $toast = document.getElementById('toast');
 
 /* ---------- utilidades ---------- */
 function h(tag, props, ...kids) {
@@ -131,17 +130,27 @@ const leafTasks = () => S.tasks.filter((t) => !t.archived && !isGroup(t) && !par
 const buzz = () => navigator.vibrate?.(15);
 
 /* ---------- toast y hojas ---------- */
-let toastTimer;
+// El aviso es un banner dentro del flujo (arriba de #app): empuja el contenido en vez de taparlo.
+let toastTimer, toastState = null;
+function toastNode() {
+  if (!toastState) return null;
+  const { msg, action } = toastState;
+  return h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' },
+    h('div', { class: 'bubble' }, h('span', null, msg),
+      action && h('button', { onclick: () => { hideToast(); action.fn(); } }, action.label)));
+}
+function paintToast() {
+  $app.querySelector('#toast')?.remove();
+  const n = toastNode();
+  if (n) $app.prepend(n);
+}
 function toast(msg, action, ms = 6000) {
   clearTimeout(toastTimer);
-  $toast.replaceChildren(
-    h('div', { class: 'bubble' }, h('span', null, msg),
-      action && h('button', { onclick: () => { hideToast(); action.fn(); } }, action.label)),
-  );
-  $toast.classList.add('show');
+  toastState = { msg, action };
+  paintToast();
   toastTimer = setTimeout(hideToast, ms);
 }
-const hideToast = () => $toast.classList.remove('show');
+function hideToast() { clearTimeout(toastTimer); toastState = null; paintToast(); }
 const fail = (e) => toast(e.message || String(e), null, 4500);
 
 // Hojas inferiores. Se cierran con ✕, tocando fuera, deslizando hacia abajo, con Escape o con
@@ -340,7 +349,7 @@ function verdict(totals) {
   const mine = totals[S.me] || 0, theirs = totals[other().id] || 0, tot = mine + theirs;
   if (!tot) return 'Todavía no hay nada apuntado hoy';
   if (Math.abs(mine - theirs) / tot <= S.settings.balanced) return 'Estáis equilibrados 👌';
-  return mine > theirs ? `Vas ${fmtDur(mine - theirs)} por delante` : `${other().name} va ${fmtDur(theirs - mine)} por delante`;
+  return `Diferencia de ${fmtDur(Math.abs(mine - theirs))}`;
 }
 
 function entryRow(e, { showUser = true } = {}) {
@@ -705,7 +714,7 @@ async function historyView() {
   let detail = null;
   const open = periods.find((p) => p.from === S.histOpen);
   if (open) {
-    try { detail = (await apiCached(`/api/entries?from=${open.from}&to=${open.to}`)).entries.filter((e) => e.end); } catch (e) {
+    try { detail = (await apiCached(`/api/entries?from=${open.from}&to=${open.to}&limit=20000`)).entries.filter((e) => e.end); } catch (e) {
       if (!e.offline) throw e;
       detail = []; // periodo que no se había abierto antes de perder la conexión
     }
@@ -967,7 +976,7 @@ async function render() {
   clearTimeout(timer);
   if (token !== S.renderToken) return;
   S.shownTab = S.tab;
-  $app.replaceChildren(...[updateBar(), statusBar(), view, nav()].filter(Boolean));
+  $app.replaceChildren(...[toastNode(), updateBar(), statusBar(), view, nav()].filter(Boolean));
 }
 
 async function welcome() {

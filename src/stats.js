@@ -25,6 +25,5 @@ export function weeklyMessage(users, totals) {
   const pa = Math.round((ta / total) * 100);
   const split = `${a.name} ${pa} % · ${b.name} ${100 - pa} %`;
   if (isBalanced(ta, tb)) return `${split}. Reparto equilibrado 👌`;
-  const lead = ta > tb ? a : b;
-  return `${split}. ${lead.name} ha dedicado ${fmtDur(Math.abs(ta - tb))} más.`;
+  return `${split}. Diferencia de ${fmtDur(Math.abs(ta - tb))}.`;
 }
