@@ -321,3 +321,14 @@ test('la versión se publica y el service worker lleva esa versión', async () =
   assert.ok(sw.includes(`parejo-${v.data.version}`));
   assert.ok(!sw.includes('__VERSION__'));
 });
+
+test('alargar la duración de un registro reciente conserva el fin', async () => {
+  const q = await call('POST', '/api/entries/quick', 1, { task: 1, minutes: 30 });
+  assert.equal(q.status, 200);
+  const id = q.data.entry.id;
+  const end = q.data.entry.end;
+  const r = await call('PATCH', `/api/entries/${id}`, 1, { minutes: 45, reason: 'me quedé corto' });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.entry.end, end);
+  assert.equal(Math.round((r.data.entry.end - r.data.entry.start) / 60000), 45);
+});

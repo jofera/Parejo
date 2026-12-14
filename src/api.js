@@ -393,7 +393,7 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     let note = e.note;
     let source = e.source;
     let start = e.start_ts;
-    let duration = e.end_ts - e.start_ts;
+    let end = e.end_ts;
 
     if (body.task !== undefined && Number(body.task) !== e.task_id) {
       taskId = leafById(body.task).id;
@@ -419,13 +419,15 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
       if (before !== after) changes.time = { from: before, to: after };
       if (day !== curDay) changes.day = { from: curDay, to: day };
       start = s;
-      duration = en - s;
+      end = en;
       source = 'times';
     } else {
+      // Solo duración: se conserva el fin y se mueve el inicio (así un registro reciente puede alargarse).
+      let newDuration = null;
       if (body.minutes !== undefined) {
         const newMin = minutesOf(body.minutes);
         if (newMin !== curMin) {
-          duration = newMin * MIN;
+          newDuration = newMin * MIN;
           changes.minutes = { from: curMin, to: newMin };
         }
       }
@@ -435,13 +437,15 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
         const d = new Date(e.start_ts); // se conserva la hora del registro, solo cambia el día
         const nd = new Date(noon);
         d.setFullYear(nd.getFullYear(), nd.getMonth(), nd.getDate());
-        start = d.getTime();
+        const delta = d.getTime() - e.start_ts; // el registro entero se desplaza, fin incluido
+        start += delta;
+        end += delta;
         changes.day = { from: curDay, to: body.day };
       }
+      if (newDuration != null) start = end - newDuration;
     }
     if (!Object.keys(changes).length) throw bad('No has cambiado nada.');
 
-    const end = start + duration;
     checkRange(start, end);
     run('UPDATE entries SET task_id = ?, note = ?, source = ?, start_ts = ?, end_ts = ? WHERE id = ?', taskId, note, source, start, end, e.id);
     run('INSERT INTO entry_edits (entry_id, user_id, at, changes, reason) VALUES (?, ?, ?, ?, ?)', e.id, u.id, now(), JSON.stringify(changes), reason);
