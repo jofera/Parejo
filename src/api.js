@@ -153,8 +153,8 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     const uses = new Map(rows.map((t) => [t.id, t.uses]));
     for (const t of rows) if (t.parent_id) uses.set(t.parent_id, (uses.get(t.parent_id) || 0) + t.uses);
     const tasks = rows
-      .sort((x, y) => uses.get(y.id) - uses.get(x.id) || x.sort - y.sort || x.id - y.id)
-      .map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, default_min: t.default_min, archived: !!t.archived, parent_id: t.parent_id }));
+      .sort((x, y) => x.sort - y.sort || uses.get(y.id) - uses.get(x.id) || x.id - y.id)
+      .map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, default_min: t.default_min, archived: !!t.archived, parent_id: t.parent_id, sort: t.sort }));
     // Comentarios más usados por esta persona en cada tarea (para sugerirlos con un toque).
     const notes = {};
     for (const r of all(
@@ -526,6 +526,24 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     const parent = parentOf(body, t);
     const archived = body.archived === undefined ? t.archived : body.archived ? 1 : 0;
     run('UPDATE tasks SET name = ?, emoji = ?, default_min = ?, archived = ?, parent_id = ? WHERE id = ?', f.name, f.emoji, f.default_min, archived, parent, t.id);
+    return { ok: true };
+  });
+
+  // Mover una tarea arriba o abajo entre sus hermanas (mismo grupo, o entre las tareas sueltas).
+  // Se renumeran las hermanas para que el orden no dependa de que los `sort` estén separados.
+  route('POST', '/api/tasks/(\\d+)/move', (req, _q, body, m) => {
+    me(req);
+    const t = taskById(m[1]);
+    const dir = body.dir === 'up' ? -1 : body.dir === 'down' ? 1 : 0;
+    if (!dir) throw bad('Dirección no válida: «up» o «down».');
+    const sibs = all(`SELECT id, sort FROM tasks WHERE archived = 0 AND ${t.parent_id ? 'parent_id = ?' : 'parent_id IS NULL'} ORDER BY sort, id`,
+      ...(t.parent_id ? [t.parent_id] : []));
+    const i = sibs.findIndex((s) => s.id === t.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= sibs.length) throw bad('Ya está en el extremo.');
+    const [moved] = sibs.splice(i, 1);
+    sibs.splice(j, 0, moved);
+    sibs.forEach((s, k) => { if (s.sort !== k) run('UPDATE tasks SET sort = ? WHERE id = ?', k, s.id); });
     return { ok: true };
   });
 
