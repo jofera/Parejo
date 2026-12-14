@@ -38,7 +38,7 @@ const S = {
   skew: 0, histKind: 'week', histOpen: null, histTask: null, rankPeriod: 'week', renderToken: 0,
   offline: false, snapAt: null, update: false,
   // Menú «Más»: la sección abierta (null = portada) y qué grupos están desplegados en Tareas.
-  morePage: null, openGroups: new Set(), openArchived: false,
+  morePage: null, openGroups: new Set(), openArchived: false, sortMode: false,
 };
 
 // Si el servidor no responde (sin red, fuera de casa, NAS apagado) el error lleva `offline: true`.
@@ -836,20 +836,34 @@ const backBar = (title, right) => h('div', { class: 'top sub' },
   h('h1', null, title),
   right || null);
 
-// Tareas: una fila por grupo, plegada; al abrirla aparecen sus subtareas y «＋ Añadir subtarea».
+// Tareas: una fila por grupo, plegada; al abrirla aparecen sus subtareas y «+ Añadir subtarea».
+// Con el modo ordenar activo, cada fila muestra ▲▼ para colocarla entre sus hermanas.
 function tasksSettingsView() {
   const live = S.tasks.filter((t) => !t.archived);
   const roots = live.filter((t) => !t.parent_id).sort((a, b) => a.sort - b.sort);
   const archived = S.tasks.filter((t) => t.archived);
+  const kidsOf = (id) => live.filter((t) => t.parent_id === id).sort((a, b) => a.sort - b.sort);
 
-  const taskRow = (t) => h('button', { class: `row${t.parent_id ? ' child' : ''}`, onclick: () => taskEditSheet(t) },
-    h('span', { class: 'em' }, t.emoji),
-    h('span', { class: 'main' }, h('b', null, t.name),
-      h('span', null, isGroup(t) ? `${childrenOf(t.id).length} subtareas` : `Habitual: ${t.default_min} min`)),
-    h('span', { class: 'edit' }, '✎'));
+  const movers = (t, list) => {
+    const i = list.findIndex((x) => x.id === t.id);
+    const go = async (dir) => {
+      try { await api(`/api/tasks/${t.id}/move`, { method: 'POST', body: { dir } }); S.order = null; await reload(); } catch (e) { fail(e); }
+    };
+    return h('span', { class: 'movers' },
+      h('button', { class: 'mv', disabled: i <= 0, 'aria-label': `Subir ${t.name}`, onclick: () => go('up') }, '▲'),
+      h('button', { class: 'mv', disabled: i >= list.length - 1, 'aria-label': `Bajar ${t.name}`, onclick: () => go('down') }, '▼'));
+  };
+
+  const taskRow = (t, list) => h('div', { class: `row${t.parent_id ? ' child' : ''}` },
+    h('button', { class: 'grow', onclick: () => taskEditSheet(t) },
+      h('span', { class: 'em' }, t.emoji),
+      h('span', { class: 'main' }, h('b', null, t.name),
+        h('span', null, isGroup(t) ? `${kidsOf(t.id).length} subtareas` : `Habitual: ${t.default_min} min`)),
+      S.sortMode ? null : h('span', { class: 'edit' }, '✎')),
+    S.sortMode && movers(t, list));
 
   const groupBlock = (g) => {
-    const kids = childrenOf(g.id).filter((c) => !c.archived);
+    const kids = kidsOf(g.id);
     const open = S.openGroups.has(g.id);
     return [
       h('div', { class: `row group${open ? ' open' : ''}`, 'aria-expanded': open ? 'true' : 'false' },
@@ -857,8 +871,8 @@ function tasksSettingsView() {
           h('span', { class: 'em' }, g.emoji),
           h('span', { class: 'main' }, h('b', null, g.name), h('span', null, `${kids.length} subtareas`)),
           h('span', { class: 'chev' }, open ? '▾' : '▸')),
-        h('button', { class: 'edit', 'aria-label': `Editar ${g.name}`, onclick: () => taskEditSheet(g) }, '✎')),
-      open && kids.map((c) => taskRow(c)),
+        S.sortMode ? movers(g, roots) : h('button', { class: 'edit', 'aria-label': `Editar ${g.name}`, onclick: () => taskEditSheet(g) }, '✎')),
+      open && kids.map((c) => taskRow(c, kids)),
       open && h('button', { class: 'link left subadd', onclick: () => taskEditSheet(null, g.id) }, '+ Añadir subtarea'),
     ];
   };
@@ -866,14 +880,18 @@ function tasksSettingsView() {
   return h('div', { class: 'view' },
     backBar('Tareas', h('button', { class: 'right', onclick: () => taskEditSheet(null) }, '+ Nueva')),
     h('section', { class: 'card' },
-      roots.map((t) => (isGroup(t) ? groupBlock(t) : taskRow(t))),
+      roots.map((t) => (isGroup(t) ? groupBlock(t) : taskRow(t, roots))),
       archived.length === 0 ? null : h('button', { class: `row group${S.openArchived ? ' open' : ''}`, 'aria-expanded': S.openArchived ? 'true' : 'false',
         onclick: () => { S.openArchived = !S.openArchived; render(); } },
         h('span', { class: 'em' }, '🗄️'),
         h('span', { class: 'main' }, h('b', null, 'Ocultas'), h('span', null, `${archived.length} ${archived.length === 1 ? 'tarea' : 'tareas'}`)),
         h('span', { class: 'chev' }, S.openArchived ? '▾' : '▸')),
-      S.openArchived && archived.map((t) => taskRow(t))),
-    h('p', { class: 'hint' }, 'Los grupos no se apuntan: se apunta en cada subtarea.'));
+      S.openArchived && archived.map((t) => taskRow(t, archived)),
+      h('button', { class: 'link left sortlink', onclick: () => { S.sortMode = !S.sortMode; render(); } },
+        S.sortMode ? '✓ Listo' : '↕ Ordenar')),
+    h('p', { class: 'hint' }, S.sortMode
+      ? 'Coloca cada tarea entre sus hermanas. Los grupos se ordenan aparte de sus subtareas.'
+      : 'Los grupos no se apuntan: se apunta en cada subtarea.'));
 }
 
 function peopleView() {

@@ -258,6 +258,36 @@ test('grupos de tareas: solo se apunta en las subtareas', async () => {
   assert.equal((await call('PATCH', `/api/entries/${e.entry.id}`, 1, { task: colada, reason: 'prueba' })).status, 400);
 });
 
+test('reordenar: mueve entre sus hermanas y no se sale del extremo', async () => {
+  const mk = async (body) => (await call('POST', '/api/tasks', 1, body)).data.id;
+  const g = await mk({ name: 'Jardín', emoji: '🌿' });
+  const a = await mk({ name: 'Regar', default_min: 5, parent: g });
+  const b = await mk({ name: 'Podar', default_min: 10, parent: g });
+  const c = await mk({ name: 'Barrer', default_min: 5, parent: g });
+  // sin usos recientes el orden es el de `sort`
+  const order = async (pid) => (await call('GET', '/api/bootstrap', 1)).data.tasks
+    .filter((t) => t.parent_id === pid && !t.archived).map((t) => t.name);
+  assert.deepEqual(await order(g), ['Regar', 'Podar', 'Barrer']);
+
+  assert.equal((await call('POST', `/api/tasks/${c}/move`, 1, { dir: 'up' })).status, 200);
+  assert.deepEqual(await order(g), ['Regar', 'Barrer', 'Podar']);
+  assert.equal((await call('POST', `/api/tasks/${a}/move`, 1, { dir: 'down' })).status, 200);
+  assert.deepEqual(await order(g), ['Barrer', 'Regar', 'Podar']);
+
+  // extremos y direcciones absurdas (orden: Barrer, Regar, Podar)
+  assert.equal((await call('POST', `/api/tasks/${c}/move`, 1, { dir: 'up' })).status, 400);
+  assert.equal((await call('POST', `/api/tasks/${b}/move`, 1, { dir: 'down' })).status, 400);
+  assert.equal((await call('POST', `/api/tasks/${b}/move`, 1, { dir: 'lado' })).status, 400);
+
+  // mover una raíz no toca el orden dentro del grupo
+  await call('POST', `/api/tasks/${g}/move`, 1, { dir: 'up' });
+  assert.deepEqual(await order(g), ['Barrer', 'Regar', 'Podar']);
+  // y una tarea oculta no cuenta como hermana
+  await call('PATCH', `/api/tasks/${a}`, 1, { archived: true });
+  assert.equal((await call('POST', `/api/tasks/${b}/move`, 1, { dir: 'up' })).status, 200);
+  assert.deepEqual(await order(g), ['Podar', 'Barrer']);
+});
+
 test('migra una base de datos anterior sin grupos', async () => {
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');

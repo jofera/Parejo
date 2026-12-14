@@ -231,4 +231,8 @@ details.more[open] > summary::before { content: '－ '; }
 .top .back { color: var(--accent); font-size: 1.9rem; line-height: 1; width: 36px; height: 36px; margin-left: -8px; border-radius: 50%; }
 .top .right { margin-left: auto; color: var(--accent); font-weight: 650; font-size: .95rem; padding: 10px 6px; }
 .link.subadd { margin-left: 28px; padding: 8px 0 12px; font-size: .9rem; }
+.row .movers { display: flex; gap: 2px; }
+.row .mv { width: 40px; height: 44px; display: grid; place-items: center; color: var(--accent); font-size: .95rem; border-radius: 10px; }
+.row .mv[disabled] { color: var(--line); }
+.link.sortlink { padding: 12px 0 2px; font-size: .9rem; }
 .card .row.group:first-child { border-top: 0; }
