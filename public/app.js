@@ -748,21 +748,15 @@ async function rankingView() {
   const r = await apiCached(`/api/ranking?period=${S.rankPeriod}`);
   const [a, b] = S.users;
   const ta = r.totals[a.id] || 0, tb = r.totals[b.id] || 0, tot = ta + tb;
-  const balanced = tot > 0 && Math.abs(ta - tb) / tot <= S.settings.balanced;
-  const sorted = [...S.users].sort((x, y) => (r.totals[y.id] || 0) - (r.totals[x.id] || 0));
 
   const seg = h('div', { class: 'seg-ctl', role: 'group', 'aria-label': 'Periodo' },
     [['week', 'Semana'], ['month', 'Mes'], ['year', 'Año'], ['all', 'Total']].map(([k, label]) =>
       h('button', { 'aria-pressed': String(S.rankPeriod === k), onclick: () => { S.rankPeriod = k; render(); } }, label)));
 
-  const podium = tot
-    ? h('div', { class: 'podium' },
-        balanced && h('p', { class: 'tie' }, 'Empate técnico 🤝'),
-        sorted.map((u, i) => h('div', { class: 'place', style: `--c:${u.color}` },
-          h('span', { class: 'medal' }, balanced ? '🤝' : i === 0 ? '🥇' : '🥈'),
-          h('div', { class: 'info' }, h('b', null, u.id === S.me ? `${u.name} (tú)` : u.name), h('span', null, fmtDur(r.totals[u.id] || 0))),
-          h('span', { class: 'pct' }, `${Math.round(((r.totals[u.id] || 0) / tot) * 100)} %`))))
-    : h('section', { class: 'card' }, h('p', { class: 'empty-note' }, 'Todavía no hay nada apuntado en este periodo.'));
+  const podium = h('section', { class: 'card' },
+    tot
+      ? [splitBar(r.totals), whoLine(r.totals), h('div', { class: 'verdict' }, verdict(r.totals))]
+      : h('p', { class: 'empty-note' }, 'Todavía no hay nada apuntado en este periodo.'));
 
   const w = r.weeks;
   const weeks = w.counted
@@ -798,7 +792,7 @@ async function rankingView() {
         }))
     : null;
 
-  return h('div', { class: 'view' }, h('div', { class: 'top' }, h('h1', null, 'Ranking')), seg, podium, weeks, tasks);
+  return h('div', { class: 'view' }, h('div', { class: 'top' }, h('h1', null, 'Reparto')), seg, podium, weeks, tasks);
 }
 
 /* ---------- ajustes ---------- */
@@ -925,7 +919,7 @@ async function pushCard() {
 }
 
 /* ---------- estructura ---------- */
-const TABS = [['home', '🏠', 'Inicio'], ['history', '📅', 'Historial'], ['ranking', '🏆', 'Ranking'], ['more', '⚙️', 'Más']];
+const TABS = [['home', '🏠', 'Inicio'], ['history', '📅', 'Historial'], ['ranking', '⚖️', 'Reparto'], ['more', '⚙️', 'Más']];
 
 function nav() {
   return h('nav', { 'aria-label': 'Secciones' }, h('div', { class: 'inner' }, TABS.map(([k, ic, label]) =>
@@ -952,14 +946,27 @@ function statusBar() {
 async function render() {
   if (!S.me) return;
   const token = ++S.renderToken;
-  let view;
+  let view, timer;
+  if (S.shownTab && S.shownTab !== S.tab) {
+    // Feedback inmediato: barra con la pestaña nueva; «Cargando…» solo si tarda más de ~200 ms.
+    const oldNav = $app.querySelector('nav');
+    if (oldNav) oldNav.replaceWith(nav());
+    timer = setTimeout(() => {
+      if (token !== S.renderToken) return;
+      const cur = $app.querySelector('.view');
+      const loading = h('div', { class: 'view' }, h('p', { class: 'hint', role: 'status' }, 'Cargando…'));
+      if (cur) cur.replaceWith(loading); else $app.querySelector('nav')?.before(loading);
+    }, 200);
+  }
   try {
     view = await ({ home: homeView, history: historyView, ranking: rankingView, more: moreView }[S.tab])();
   } catch (e) {
     if (e.offline) S.offline = true;
     view = h('div', { class: 'view' }, h('div', { class: 'card' }, h('p', { class: 'err' }, e.offline ? 'Esta sección aún no se había abierto con conexión en este móvil. Ábrela una vez con conexión y después también se verá sin ella.' : e.message)));
   }
+  clearTimeout(timer);
   if (token !== S.renderToken) return;
+  S.shownTab = S.tab;
   $app.replaceChildren(...[updateBar(), statusBar(), view, nav()].filter(Boolean));
 }
 
