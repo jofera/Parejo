@@ -67,12 +67,6 @@ h1, h2, h3, p { margin: 0; }
 .verdict { margin-top: 12px; padding: 9px 12px; border-radius: 12px; background: var(--soft); font-weight: 600; font-size: .95rem; }
 
 /* Cronómetro activo */
-.timer { background: var(--accent); color: var(--accent-ink); }
-.timer .lbl { font-size: .85rem; opacity: .9; }
-.timer .clock { font-size: 2.6rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.1; margin: 2px 0 10px; }
-.timer .name { font-weight: 650; font-size: 1.1rem; }
-.btn-stop { width: 100%; padding: 15px; border-radius: 14px; background: var(--accent-ink); color: var(--accent); font-weight: 700; font-size: 1.1rem; }
-.partner { font-size: .9rem; color: var(--muted); padding: 0 4px; }
 
 /* Botones de tareas */
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -181,7 +175,8 @@ html:has(#layer .sheet), html:has(#layer .sheet) body { overflow: hidden; oversc
 .sheet h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 8px; }
 .mins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .mins button { padding: 16px 4px; border-radius: 14px; background: var(--soft); font-weight: 700; font-size: 1rem; }
-.mins button.habit { background: var(--accent); color: var(--accent-ink); }
+.mins button.habit { border: 2px dashed var(--accent); }
+.mins button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .mins button small { display: block; font-weight: 500; font-size: .68rem; opacity: .85; }
 .sheet .stack { display: grid; gap: 10px; margin-top: 14px; }
 .hist-item { padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; }
