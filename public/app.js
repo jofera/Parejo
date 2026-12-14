@@ -799,7 +799,8 @@ function taskEditSheet(t, presetParent = null) {
           : 'Elige un grupo para hacerla subtarea (p. ej. «Tender» dentro de «Colada»). Si el grupo elegido ya tenía registros propios, se conservan, pero a partir de ahora se apunta en sus subtareas.'),
         err,
         h('button', { class: 'btn', onclick: () => save() }, 'Guardar'),
-        t && h('button', { class: 'btn danger', onclick: () => save({ archived: !t.archived }) }, t.archived ? 'Volver a mostrar' : 'Ocultar tarea')),
+        t && h('button', { class: 'btn danger', onclick: () => save({ archived: !t.archived }) },
+          t.archived ? 'Volver a mostrar' : hasKids ? `Ocultar el grupo y sus ${liveChildren(t).length} subtareas` : 'Ocultar tarea')),
     ];
   });
 }
@@ -851,11 +852,12 @@ function tasksSettingsView() {
     const kids = childrenOf(g.id).filter((c) => !c.archived);
     const open = S.openGroups.has(g.id);
     return [
-      h('button', { class: `row group${open ? ' open' : ''}`, 'aria-expanded': open ? 'true' : 'false',
-        onclick: () => { if (open) S.openGroups.delete(g.id); else S.openGroups.add(g.id); render(); } },
-        h('span', { class: 'em' }, g.emoji),
-        h('span', { class: 'main' }, h('b', null, g.name), h('span', null, `${kids.length} subtareas`)),
-        h('span', { class: 'chev' }, open ? '▾' : '▸')),
+      h('div', { class: `row group${open ? ' open' : ''}`, 'aria-expanded': open ? 'true' : 'false' },
+        h('button', { class: 'grow', onclick: () => { if (open) S.openGroups.delete(g.id); else S.openGroups.add(g.id); render(); } },
+          h('span', { class: 'em' }, g.emoji),
+          h('span', { class: 'main' }, h('b', null, g.name), h('span', null, `${kids.length} subtareas`)),
+          h('span', { class: 'chev' }, open ? '▾' : '▸')),
+        h('button', { class: 'edit', 'aria-label': `Editar ${g.name}`, onclick: () => taskEditSheet(g) }, '✎')),
       open && kids.map((c) => taskRow(c)),
       open && h('button', { class: 'link left subadd', onclick: () => taskEditSheet(null, g.id) }, '+ Añadir subtarea'),
     ];

@@ -220,6 +220,8 @@ details.more[open] > summary::before { content: '－ '; }
 
 /* Menú «Más»: portada con secciones y subsecciones con barra de vuelta */
 .row.menu { padding: 14px 0; }
+.row .grow { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; text-align: left; padding: 0; }
+.row .edit { color: var(--muted); font-size: 1rem; padding: 6px 0 6px 10px; }
 .row.menu .main b { font-size: 1rem; }
 .row .chev { color: var(--muted); font-size: 1.15rem; line-height: 1; padding-left: 6px; }
 .row.group .main b { font-weight: 600; }
