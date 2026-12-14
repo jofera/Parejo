@@ -178,6 +178,12 @@ html:has(#layer .sheet), html:has(#layer .sheet) body { overflow: hidden; oversc
 .mins button.habit { border: 2px dashed var(--accent); }
 .mins button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .mins button small { display: block; font-weight: 500; font-size: .68rem; opacity: .85; }
+.mins button.otros { color: var(--muted); }
+/* Contador de la duración libre: aparece solo al elegir «Otros» */
+.stepper { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.stepper .step { flex: none; width: 52px; height: 52px; border-radius: 16px; background: var(--soft); font-size: 1.5rem; font-weight: 700; line-height: 1; display: grid; place-items: center; }
+.stepper input { flex: 1 1 auto; width: auto; min-width: 0; text-align: center; font-size: 1.25rem; font-weight: 700; padding: 10px; }
+.stepper .unit { flex: none; color: var(--muted); font-weight: 600; font-size: .9rem; }
 .sheet .stack { display: grid; gap: 10px; margin-top: 14px; }
 .hist-item { padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; }
 .hist-item .when { color: var(--muted); font-size: .8rem; }
