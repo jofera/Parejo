@@ -1,5 +1,5 @@
 // Parejo: interfaz sin dependencias ni paso de build.
-// Principio de diseño: apuntar una tarea cuesta dos toques (tarea + duración) y lo habitual va primero.
+// Principio de diseño: apuntar una tarea es elegir tarea → duración → Guardar, y lo habitual va preseleccionado.
 
 const $app = document.getElementById('app');
 const $layer = document.getElementById('layer');
@@ -35,11 +35,9 @@ const S = {
   me: Number(store.get('me')) || null,
   tab: 'home',
   users: [], tasks: [], notes: {}, active: [], settings: {}, week: null, today: [], order: null,
-  skew: 0, histKind: 'week', histOpen: null, rankPeriod: 'week', renderToken: 0,
-  offline: false, snapAt: null, local: null, update: false,
+  skew: 0, histKind: 'week', histOpen: null, histTask: null, rankPeriod: 'week', renderToken: 0,
+  offline: false, snapAt: null, update: false,
 };
-try { S.local = JSON.parse(store.get('ltimer') || 'null'); } catch { S.local = null; }
-if (S.local && S.local.user !== S.me) S.local = null;
 
 // Si el servidor no responde (sin red, fuera de casa, NAS apagado) el error lleva `offline: true`.
 async function api(path, { method = 'GET', body } = {}) {
@@ -92,11 +90,6 @@ function fmtDur(ms) {
   if (m < 60) return `${m} min`;
   const hh = Math.floor(m / 60), r = m % 60;
   return r ? `${hh} h ${r} min` : `${hh} h`;
-}
-function fmtClock(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
-  return hh ? `${hh}:${pad(mm)}:${pad(ss)}` : `${pad(mm)}:${pad(ss)}`;
 }
 function dayLabel(ms) {
   const diff = Math.round((midnight() - midnight(ms)) / 864e5);
@@ -413,61 +406,6 @@ async function send(t, body) {
   }
 }
 
-async function startTimer(t, note) {
-  try {
-    if (S.local) await stopLocal(true);
-    const r = await api('/api/timer/start', { method: 'POST', body: { task: t.id, note } });
-    buzz();
-    await refresh(); await render();
-    toast(r.stopped?.entry ? `Cronómetro de ${t.emoji} ${t.name} en marcha. Guardé la tarea anterior.` : `Cronómetro de ${t.emoji} ${t.name} en marcha`);
-  } catch (e) {
-    if (e.offline) return startLocalTimer(t, note);
-    fail(e);
-  }
-}
-
-// Sin conexión el cronómetro corre en el móvil; al pararlo se apunta como cualquier otro registro.
-function startLocalTimer(t, note) {
-  S.local = { user: S.me, task: t.id, start: serverNow(), note: note || '' };
-  store.set('ltimer', JSON.stringify(S.local));
-  S.offline = true;
-  buzz();
-  render();
-  toast(`Cronómetro de ${t.emoji} ${t.name} en marcha. Sin conexión: se guardará en el móvil.`, null, 7000);
-}
-
-async function stopLocal(quiet) {
-  const lt = S.local;
-  if (!lt) return;
-  S.local = null;
-  store.del('ltimer');
-  const dur = serverNow() - lt.start;
-  if (dur < 30_000) { if (!quiet) { toast('Cronómetro descartado (duró menos de 30 s)'); render(); } return; }
-  const body = { task: lt.task, minutes: Math.min(720, Math.max(1, Math.round(dur / 60000))), day: dateStr(serverNow()), at: serverNow(), client_id: uid() };
-  if (lt.note) body.note = lt.note;
-  await send(task(lt.task), body);
-}
-
-async function stopTimer() {
-  if (S.local) return stopLocal();
-  const mine = S.active.find((a) => a.user_id === S.me);
-  const at = serverNow();
-  try {
-    const r = await api('/api/timer/stop', { method: 'POST', body: { at } });
-    buzz();
-    await refresh(); await render();
-    if (r.discarded) toast('Cronómetro descartado (duró menos de 30 s)');
-    else toast(`✓ Guardado: ${task(r.entry.task_id).emoji} ${task(r.entry.task_id).name} · ${fmtDur(r.entry.end - r.entry.start)}`);
-  } catch (e) {
-    if (!e.offline || !mine) return fail(e);
-    const t = task(mine.task_id);
-    outbox.add({ id: uid(), user: S.me, kind: 'stop', body: { at }, task: mine.task_id, start: mine.start, label: `${t.emoji} ${fullName(t)}` });
-    S.offline = true;
-    await render();
-    toast('⏳ Guardado en el móvil: se enviará al volver la conexión.', null, 7000);
-  }
-}
-
 // Un registro pendiente aún no está en el servidor: se puede enviar ya o descartar.
 function pendingSheet(e) {
   const t = task(e.task_id);
@@ -480,73 +418,68 @@ function pendingSheet(e) {
   ]);
 }
 
-// Hoja de una tarea: un toque en la duración la guarda. Arriba se elige el día (por defecto, hoy).
+// Hoja de una tarea: día, duración (la habitual viene marcada), comentario y Guardar.
 function taskSheet(t) {
   const today = dateStr(serverNow());
   const yesterday = dateStr(serverNow() - 864e5);
   let day = today;
+  let minutes = t.default_min || null;
   const base = [10, 15, 30, 45, 60, 90, 120];
-  const mins = [...new Set([t.default_min, ...base])].sort((a, b) => a - b).slice(0, 8);
+  const mins = [...new Set([t.default_min, ...base].filter(Boolean))].sort((a, b) => a - b).slice(0, 8);
 
   sheet((close) => {
     const err = h('p', { class: 'err' });
     const dateIn = h('input', { type: 'date', value: today, max: today, 'aria-label': 'Día', onchange: () => pick('otro') });
     const dateWrap = h('div', { hidden: true }, dateIn);
-    const timerBtn = h('button', { class: 'btn ghost', style: 'width:100%', onclick: () => { close(); startTimer(t, note.value); } }, '▶  Cronómetro');
     const chips = {};
     const pick = (mode) => {
       day = mode === 'hoy' ? today : mode === 'ayer' ? yesterday : (dateIn.value || today);
       for (const [k, el] of Object.entries(chips)) el.setAttribute('aria-pressed', String(k === mode));
       dateWrap.hidden = mode !== 'otro';
-      timerBtn.hidden = mode !== 'hoy'; // el cronómetro solo tiene sentido para ahora
     };
     for (const [k, label] of [['hoy', 'Hoy'], ['ayer', 'Ayer'], ['otro', 'Otro día']]) {
       chips[k] = h('button', { class: 'chip', 'aria-pressed': String(k === 'hoy'), onclick: () => pick(k) }, label);
     }
 
-    // Comentario opcional + horas exactas, ocultos tras «Más detalles» para que lo normal siga siendo dos toques.
-    const note = h('input', { type: 'text', maxlength: '200', autocomplete: 'off', placeholder: 'Comentario (opcional): p. ej. cena, lasaña…', 'aria-label': 'Comentario' });
-    const suggestions = (S.notes[t.id] || []).map((n) => h('button', { class: 'chip', onclick: () => { note.value = n; } }, n));
-    const from = h('input', { type: 'time', 'aria-label': 'Hora de inicio' });
-    const to = h('input', { type: 'time', 'aria-label': 'Hora de fin' });
-    const saveTimes = () => {
-      if (!from.value || !to.value) { err.textContent = 'Indica la hora de inicio y la de fin.'; return; }
-      if (to.value <= from.value) { err.textContent = 'La hora de fin debe ser posterior a la de inicio.'; return; }
-      close(); quickLog(t, 0, day, { note: note.value, from: from.value, to: to.value });
-    };
-    const details = h('details', { class: 'more' },
-      h('summary', null, 'Más detalles: comentario y horas'),
-      h('div', { class: 'form', style: 'margin-top:10px' },
-        h('label', null, 'Comentario', note),
-        suggestions.length ? h('div', { class: 'chips' }, suggestions) : null,
-        h('div', { class: 'two' }, h('label', null, 'Empecé a las', from), h('label', null, 'Terminé a las', to)),
-        h('button', { class: 'btn ghost', onclick: saveTimes }, 'Guardar con estas horas')));
-
+    const btns = {};
     const custom = h('input', {
-      type: 'number', inputmode: 'numeric', min: '1', max: '720', placeholder: 'Otros minutos', 'aria-label': 'Otra duración en minutos',
-      onkeydown: (ev) => { if (ev.key === 'Enter') saveCustom(); },
+      type: 'number', inputmode: 'numeric', min: '1', max: '720', placeholder: 'Minutos', 'aria-label': 'Otra duración en minutos',
+      oninput: () => {
+        const m = Math.round(Number(custom.value));
+        if (custom.value !== '' && m >= 1) { minutes = m; mark(null); } else if (custom.value === '') { minutes = null; mark(null); }
+      },
+      onkeydown: (ev) => { if (ev.key === 'Enter') save(); },
     });
-    const saveCustom = () => {
-      const m = Math.round(Number(custom.value));
-      if (!(m >= 1)) { err.textContent = 'Escribe cuántos minutos has tardado.'; return; }
-      close(); quickLog(t, m, day, { note: note.value });
-    };
+    const mark = (m) => { for (const [k, el] of Object.entries(btns)) el.setAttribute('aria-pressed', String(Number(k) === m)); };
+    const choose = (m) => { minutes = m; custom.value = ''; mark(m); err.textContent = ''; };
+
+    const note = h('input', { type: 'text', maxlength: '200', autocomplete: 'off', placeholder: 'p. ej. cena, lasaña…', 'aria-label': 'Comentario' });
+    const suggestions = (S.notes[t.id] || []).map((n) => h('button', { class: 'chip', onclick: () => { note.value = n; } }, n));
+
+    function save() {
+      if (!(minutes >= 1)) { err.textContent = 'Elige cuánto has tardado.'; return; }
+      close(); quickLog(t, minutes, day, { note: note.value.trim() });
+    }
+
+    const minBtns = mins.map((m) => {
+      const [big, small] = minLabel(m);
+      btns[m] = h('button', { class: m === t.default_min ? 'habit' : '', 'aria-pressed': String(m === minutes), onclick: () => choose(m) },
+        big, small && ` ${small}`, m === t.default_min && h('small', null, 'habitual'));
+      return btns[m];
+    });
 
     return [
       h('h2', null, `${t.emoji} ${fullName(t)}`),
       h('div', { class: 'chips', style: 'margin-top:10px' }, chips.hoy, chips.ayer, chips.otro),
       h('div', { style: 'margin-top:10px' }, dateWrap),
       h('h3', null, '¿Cuánto has tardado?'),
-      h('div', { class: 'mins' }, mins.map((m) => {
-        const [big, small] = minLabel(m);
-        return h('button', { class: m === t.default_min ? 'habit' : '', onclick: () => { close(); quickLog(t, m, day, { note: note.value }); } },
-          big, small && ` ${small}`, m === t.default_min && h('small', null, 'habitual'));
-      })),
-      h('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px;align-items:stretch' },
-        custom, h('button', { class: 'btn', style: 'width:auto;min-height:44px;padding:0 18px', onclick: saveCustom }, 'Añadir')),
-      h('div', { style: 'margin-top:10px' }, timerBtn),
+      h('div', { class: 'mins' }, minBtns),
+      h('div', { class: 'form', style: 'margin-top:12px' }, h('label', null, 'Otra duración (minutos)', custom)),
+      h('div', { class: 'form', style: 'margin-top:12px' },
+        h('label', null, 'Comentario (opcional)', note),
+        suggestions.length ? h('div', { class: 'chips' }, suggestions) : null),
       err,
-      details,
+      h('button', { class: 'btn', style: 'width:100%;margin-top:12px', onclick: save }, 'Guardar'),
     ];
   });
 }
@@ -594,16 +527,7 @@ function editSheet(e) {
     const mins = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '720', value: curMin });
     const date = h('input', { type: 'date', value: curDay, max: dateStr(serverNow()) });
     const noteIn = h('input', { type: 'text', maxlength: '200', autocomplete: 'off', value: e.note || '', placeholder: 'Opcional' });
-    const curFrom = e.timed ? timeStr(e.start) : '';
-    const curTo = e.timed ? timeStr(e.end) : '';
-    const fromIn = h('input', { type: 'time', value: curFrom, 'aria-label': 'Hora de inicio' });
-    const toIn = h('input', { type: 'time', value: curTo, 'aria-label': 'Hora de fin' });
     const reason = h('input', { type: 'text', placeholder: 'Opcional', maxlength: '300', autocomplete: 'off' });
-
-    const times = h('div', { class: 'form', hidden: !e.timed },
-      h('div', { class: 'two' }, h('label', null, 'Inicio', fromIn), h('label', null, 'Fin', toIn)),
-      h('p', { class: 'hint' }, 'Si indicas las horas, mandan sobre la duración.'));
-    const showTimes = h('button', { class: 'link left', hidden: e.timed, onclick: () => { times.hidden = false; showTimes.hidden = true; fromIn.focus(); } }, '⏱ Indicar horas');
 
     let confirmDelete = false;
     const del = h('button', { class: 'btn danger', onclick: async () => {
@@ -619,12 +543,9 @@ function editSheet(e) {
       const body = {};
       if (Number(sel.value) !== e.task_id) body.task = Number(sel.value);
       if (noteIn.value.trim() !== (e.note || '')) body.note = noteIn.value;
-      if (fromIn.value !== curFrom || toIn.value !== curTo) {
-        if (!fromIn.value || !toIn.value) { err.textContent = 'Indica la hora de inicio y la de fin, o deja las dos vacías.'; return; }
-        body.from = fromIn.value; body.to = toIn.value;
-      } else if (Math.round(Number(mins.value)) !== curMin) body.minutes = Number(mins.value);
+      if (Math.round(Number(mins.value)) !== curMin) body.minutes = Number(mins.value);
       if (date.value && date.value !== curDay) body.day = date.value;
-      const changed = Object.keys(body).map((k) => (k === 'from' ? 'time' : k)).filter((k) => k !== 'to');
+      const changed = Object.keys(body);
       if (!changed.length) { err.textContent = 'No has cambiado nada.'; return; }
       body.reason = reason.value.trim() || changed.map((k) => AUTO_REASON[k]).join(' · ');
       save.disabled = true;
@@ -636,7 +557,6 @@ function editSheet(e) {
       h('label', null, 'Tarea', sel),
       h('label', null, 'Comentario', noteIn),
       h('div', { class: 'two' }, h('label', null, 'Duración (minutos)', mins), h('label', null, 'Día', date)),
-      showTimes, times,
       h('label', null, 'Motivo del cambio', reason),
       err,
       h('div', { class: 'actions' }, save, del));
@@ -664,31 +584,13 @@ function editSheet(e) {
 
 /* ---------- vistas ---------- */
 function homeView() {
-  const me = user(S.me), o = other();
-  const stopPending = outbox.mine().some((p) => p.kind === 'stop');
-  const mine = S.local
-    ? { task_id: S.local.task, start: S.local.start }
-    : stopPending ? null : S.active.find((a) => a.user_id === S.me);
-  const theirs = S.offline ? null : S.active.find((a) => a.user_id === o.id);
+  const me = user(S.me);
   const done = todayDone();
   const totals = todayTotals();
 
   const nodes = [
     h('div', { class: 'top' }, h('h1', null, `Hola, ${me.name}`), h('span', { class: 'sub' }, new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' }).format(Date.now()))),
   ];
-
-  if (mine) {
-    const t = task(mine.task_id);
-    nodes.push(h('section', { class: 'card timer' },
-      h('div', { class: 'lbl' }, 'En marcha'),
-      h('div', { class: 'name' }, `${t.emoji} ${fullName(t)}`),
-      h('div', { class: 'clock', 'data-clock': mine.start }, fmtClock(serverNow() - mine.start)),
-      h('button', { class: 'btn-stop', onclick: stopTimer }, '■  Terminar')));
-  }
-  if (theirs) {
-    const t = task(theirs.task_id);
-    nodes.push(h('p', { class: 'partner' }, `${o.name} está con ${t.emoji} ${fullName(t)} (desde hace `, h('span', { 'data-since': theirs.start }, fmtDur(serverNow() - theirs.start)), ')'));
-  }
 
   // El reparto del día; el de la semana está en Historial.
   nodes.push(h('section', { class: 'card' },
@@ -722,17 +624,17 @@ async function historyView() {
 
   const seg = h('div', { class: 'seg-ctl', role: 'group', 'aria-label': 'Periodo' },
     [['week', 'Semanas'], ['month', 'Meses'], ['year', 'Años']].map(([k, label]) =>
-      h('button', { 'aria-pressed': String(S.histKind === k), onclick: () => { S.histKind = k; S.histOpen = null; render(); } }, label)));
+      h('button', { 'aria-pressed': String(S.histKind === k), onclick: () => { S.histKind = k; S.histOpen = null; S.histTask = null; render(); } }, label)));
 
   const rows = periods.map((p, i) => {
     const tot = S.users.reduce((s, u) => s + (p.totals[u.id] || 0), 0);
     const isOpen = p.from === S.histOpen;
     return h('div', null,
-      h('button', { class: 'period', 'aria-expanded': String(isOpen), onclick: () => { S.histOpen = isOpen ? null : p.from; render(); } },
+      h('button', { class: 'period', 'aria-expanded': String(isOpen), onclick: () => { S.histOpen = isOpen ? null : p.from; S.histTask = null; render(); } },
         h('div', { class: 'head' }, h('b', null, periodLabel(S.histKind, p, i)), h('span', null, tot ? fmtDur(tot) : 'sin datos')),
         splitBar(p.totals),
         tot ? whoLine(p.totals) : null),
-      isOpen && h('div', { class: 'period-detail' }, entryGroups(detail)));
+      isOpen && h('div', { class: 'period-detail' }, taskSummary(detail)));
   });
 
   return h('div', { class: 'view' },
@@ -742,7 +644,6 @@ async function historyView() {
 }
 
 function entryGroups(entries) {
-  if (!entries.length) return h('p', { class: 'empty-note' }, 'Nada apuntado en este periodo.');
   const out = [];
   let last = null;
   for (const e of entries) {
@@ -751,6 +652,31 @@ function entryGroups(entries) {
     out.push(entryRow(e));
   }
   return out;
+}
+
+// Resumen de un periodo por tarea (subtareas bajo su grupo); al tocar una se ven sus registros por día.
+function taskSummary(entries) {
+  if (!entries.length) return h('p', { class: 'empty-note' }, 'Nada apuntado en este periodo.');
+  const groups = new Map();
+  for (const e of entries) {
+    const key = task(e.task_id).parent_id || e.task_id;
+    if (!groups.has(key)) groups.set(key, { key, totals: {}, sum: 0, entries: [] });
+    const g = groups.get(key);
+    const d = e.end - e.start;
+    g.totals[e.user_id] = (g.totals[e.user_id] || 0) + d;
+    g.sum += d;
+    g.entries.push(e);
+  }
+  return [...groups.values()].sort((x, y) => y.sum - x.sum).map((g) => {
+    const t = task(g.key);
+    const isOpen = S.histTask === `${S.histOpen}:${g.key}`;
+    const who = S.users.map((u) => `${u.name} ${fmtDur(g.totals[u.id] || 0)}`).join(' · ');
+    return h('div', { class: 'task-line' },
+      h('button', { class: 'period', 'aria-expanded': String(isOpen), onclick: () => { S.histTask = isOpen ? null : `${S.histOpen}:${g.key}`; render(); } },
+        h('div', { class: 'head' }, h('b', null, `${t.emoji} ${t.name}`), h('span', null, who)),
+        splitBar(g.totals)),
+      isOpen && h('div', null, entryGroups(g.entries.sort((x, y) => y.start - x.start))));
+  });
 }
 
 async function rankingView() {
@@ -1013,10 +939,6 @@ async function start() {
 }
 
 // Relojes en vivo y refresco periódico (también al volver a la app).
-setInterval(() => {
-  document.querySelectorAll('[data-clock]').forEach((el) => { el.textContent = fmtClock(serverNow() - Number(el.dataset.clock)); });
-  document.querySelectorAll('[data-since]').forEach((el) => { el.textContent = fmtDur(serverNow() - Number(el.dataset.since)); });
-}, 1000);
 const quietRefresh = () => {
   if (!S.me || $layer.firstChild || /^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) return;
   reload();

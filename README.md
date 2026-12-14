@@ -1,45 +1,49 @@
 # Parejo — reparto de tareas del hogar
 
-App para dos personas que registra el **tiempo** dedicado a las tareas del hogar y muestra si el reparto es equilibrado (objetivo 50/50). Es una PWA: se abre desde el navegador del móvil y se puede instalar en la pantalla de inicio.
+**Repartir las tareas de casa, sin discusiones.** App para dos personas que registra el **tiempo** que cada una dedica a las tareas del hogar y muestra si el reparto va equilibrado (el objetivo es 50/50). Es una PWA: se abre desde el navegador del móvil y se instala en la pantalla de inicio.
 
-**Principio de diseño:** apuntar algo tiene que costar el mínimo esfuerzo.
+![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)
+![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen)
+![Sin dependencias](https://img.shields.io/badge/dependencias-0-success)
 
-- Inicio → toca la tarea → toca la duración. Dos toques, y hay un botón *Deshacer*.
-- Las tareas que más usa cada persona aparecen primero, y cada tarea tiene una duración «habitual» ya resaltada.
-- Cada persona elige su nombre una sola vez en su móvil; no hay contraseñas ni registro.
-- Alternativas: un cronómetro (empezar/terminar), otra duración escrita a mano, o apuntarlo desde Home Assistant (NFC, botones).
+| Inicio | Apuntar | Historial |
+|:---:|:---:|:---:|
+| ![Inicio](docs/img/01-inicio.png) | ![Apuntar](docs/img/02-hoja.png) | ![Historial](docs/img/03-historial.png) |
+
+## Por qué
+
+«Yo he hecho más» es una de las discusiones más viejas de cualquier casa. Parejo **no es una competición**: no hay podios ni medallas. Lo que hace es poner los datos encima de la mesa para que el reparto se ajuste y nadie tenga que llevar la cuenta de memoria. Cuando vais iguales, la app lo dice: *«Estáis equilibrados 👌»*.
+
+## Cómo funciona
+
+1. Toca la **tarea** (las que más usas aparecen primero).
+2. Elige la **duración** — la que suele llevar esa tarea ya viene marcada.
+3. **Guardar.**
+
+Si quieres, antes de guardar escribe un **comentario** («cena, lasaña», «compra semanal»): la app te sugiere los que más usas en esa tarea. Y el aviso de guardado trae un botón **Deshacer** por si te equivocas.
 
 ## Qué incluye
 
-- Apuntar una tarea por **duración**, en dos toques. Un día distinto de hoy se elige con «Ayer» u «Otro día».
-- Opcional, en «Más detalles»: un **comentario** (cena, lasaña…; la app sugiere los que más usas en cada tarea) y la **hora de inicio y de fin** exactas.
-- **Grupos de tareas**: una tarea puede tener subtareas (p. ej. «Ropa» → poner la lavadora, tender, recoger, doblar, planchar). Se apunta siempre en la subtarea; el ranking suma por grupo y detalla cada parte. Se crean desde *Más → Tareas* eligiendo «Dentro de».
-- **Sin conexión**: si el móvil no llega al servidor, lo que apuntas (también con cronómetro) se guarda en el móvil, se ve marcado como pendiente y se envía solo al volver la conexión o al reabrir la app, sin duplicados. La última pantalla queda guardada para consultarla. Para que la app *abra* sin conexión hace falta servirla por HTTPS (ver abajo).
-- Reparto del día en la pantalla de inicio; el de cada semana, en el historial.
-- Historial por semanas, meses y años, con el detalle de cada periodo.
-- Ranking simple (semana, mes, año y total), más el desglose por tarea.
-- Cada persona edita solo sus registros (tarea, duración o día). Todo cambio exige un motivo y queda en un historial (cuándo, qué cambió y por qué). Eliminar es «borrado lógico».
-- La semana empieza en lunes.
+- **Apuntar por duración**: tarea → duración → *Guardar*. También puedes escribir otra duración a mano, o apuntar un día distinto de hoy («Ayer» / «Otro día»).
+- **Comentarios** por registro, con sugerencias de los que más usas en cada tarea.
+- **Grupos de tareas**: una tarea puede tener subtareas (p. ej. «Ropa» → poner la lavadora, tender, recoger, doblar, planchar). Se apunta siempre en la subtarea; el reparto suma por grupo y detalla cada parte. Se crean desde *Más → Tareas* eligiendo «Dentro de».
+- **Reparto**: el del día, en la pantalla de inicio, y el de cada semana, mes y año en el historial.
+- **Historial por tareas**: al abrir un periodo ves un **resumen por tarea** (cuánto ha hecho cada uno) y, al tocar una, sus registros.
+- **Sin conexión**: si el móvil no llega al servidor, lo que apuntas se guarda en el móvil, se ve marcado como pendiente y se envía solo al volver la conexión o al reabrir la app, sin duplicados. La última pantalla queda guardada para consultarla. Para que la app *abra* sin conexión hace falta servirla por HTTPS (ver abajo).
+- **Cada uno edita lo suyo** (tarea, duración o día). Todo cambio exige un motivo y queda en un historial (cuándo, qué cambió y por qué). Eliminar es «borrado lógico».
 - **Avisos push**: cada móvil puede activar en *Más* un aviso cuando la otra persona apunta una tarea (necesita HTTPS; ver abajo).
-- Integración con Home Assistant (ver abajo): sensores, resumen semanal por notificación y registro desde NFC o botones.
+- **Home Assistant** (ver abajo): sensores, panel, resumen semanal por notificación y registro desde NFC o botones.
+- La semana empieza en lunes.
 
-Fuera de esta versión: asignación automática de tareas, pesos por esfuerzo, y varios hogares.
+Fuera de esta versión: asignación automática de tareas, pesos por esfuerzo y varios hogares.
+
+| Reparto | Más |
+|:---:|:---:|
+| ![Reparto](docs/img/04-reparto.png) | ![Más](docs/img/05-mas.png) |
 
 ## Instalación
 
 Hay tres formas de arrancarla. En todas, abre `http://IP-DEL-SERVIDOR:3000` en cada móvil y elige tu nombre. Funciona por `http://` dentro de casa; no necesita certificado.
-
-### Sin Docker
-
-Necesitas Node 22.13 o superior. No hay dependencias que instalar:
-
-```bash
-git clone https://github.com/TU-USUARIO/parejo.git
-cd parejo
-USERS="Ana,Luis" TZ=Europe/Madrid npm start
-```
-
-Para que arranque solo con el equipo, usa un servicio de tu sistema (systemd, pm2, el Programador de tareas de Windows…) que ejecute `npm start` en esa carpeta.
 
 ### Con Docker (imagen ya construida)
 
@@ -70,6 +74,18 @@ docker compose up -d --build
 
 Usa el `docker-compose.yml` del repositorio.
 
+### Sin Docker
+
+Necesitas Node 22.13 o superior. No hay dependencias que instalar:
+
+```bash
+git clone https://github.com/TU-USUARIO/parejo.git
+cd parejo
+USERS="Ana,Luis" TZ=Europe/Madrid npm start
+```
+
+Para que arranque solo con el equipo, usa un servicio de tu sistema (systemd, pm2, el Programador de tareas de Windows…) que ejecute `npm start` en esa carpeta.
+
 ### Variables
 
 | Variable | Para qué sirve |
@@ -83,83 +99,21 @@ Usa el `docker-compose.yml` del repositorio.
 
 Los datos están en `reparto.db` (SQLite), y las claves de los avisos push en `vapid.json`. **Copia de seguridad = copiar esa carpeta** (con la app parada, o los tres archivos `reparto.db*`). Con Docker, la carpeta del NAS debe poder escribirla el usuario 1000 (`sudo chown 1000:1000 data`).
 
-## Uso sin conexión y HTTPS
+## Sin conexión y HTTPS
 
-Los navegadores solo permiten *service workers* (lo que hace que una web abra sin red) en páginas HTTPS o en `localhost`. Por `http://IP-DEL-SERVIDOR:3000` la app funciona y guarda en el móvil lo que apuntes si se pierde la conexión, pero **no puede abrirse sin conexión** (y Chrome no la ofrecerá como app instalada). Para eso, sírvela por HTTPS detrás de un proxy inverso con un certificado de confianza:
+Los navegadores solo permiten *service workers* (lo que hace que una web abra sin red) en páginas HTTPS o en `localhost`. Por `http://IP-DEL-SERVIDOR:3000` la app funciona y guarda en el móvil lo que apuntes si se pierde la conexión, pero **no puede abrirse sin conexión** (y Chrome no la ofrecerá como app instalada). Para tenerla completa hay que servirla por HTTPS detrás de un proxy inverso con un certificado de confianza: con un dominio propio y el reto DNS de Let's Encrypt, o con [Tailscale](https://tailscale.com/kb/1153/enabling-https/).
 
-- Con un dominio propio cuyo DNS tenga API: un subdominio apuntando a la IP privada del servidor y un proxy (Caddy, Nginx Proxy Manager…) que obtenga el certificado con el reto DNS de Let's Encrypt. No hace falta abrir puertos ni instalar nada en los móviles. Hay una receta más abajo.
-- Con [Tailscale](https://tailscale.com/kb/1153/enabling-https/): certificado de confianza para el nombre `*.ts.net` y, además, acceso desde fuera de casa sin abrir puertos.
+Instrucciones detalladas, con una receta de Caddy + BIND: **[docs/https.md](docs/https.md)**.
 
-### Receta: Caddy + BIND propio (reto DNS por RFC 2136)
+## Actualizaciones
 
-Sirve si gestionas tu propio servidor DNS con BIND. Ejemplo con `casa.example.com`; sustituye dominio e IPs por los tuyos. Probado con Caddy 2 y BIND 9.20; no depende de Parejo, que sigue sirviéndose por `http` detrás del proxy.
-
-1. **DNS.** En la zona de tu dominio:
-
-   ```
-   casa                  A      192.168.x.x                       ; IP privada del servidor
-   acme-dns              NS     ns.example.com.                   ; delegación de una subzona solo para el reto
-   _acme-challenge.casa  CNAME  casa.acme-dns.example.com.
-   ```
-
-2. **BIND.** Genera una clave (`tsig-keygen -a hmac-sha256 caddy-key`, o `openssl rand -base64 32` para el secreto) y declara una subzona **fuera de lo que gestione tu panel** (así no se pisan las actualizaciones dinámicas con el fichero de zona). En `named.conf.local`:
-
-   ```
-   key "caddy-key" { algorithm hmac-sha256; secret "BASE64"; };
-
-   zone "acme-dns.example.com" {
-       type master;
-       file "/var/lib/bind/acme-dns.example.com.db";
-       update-policy { grant caddy-key name casa.acme-dns.example.com. TXT; };
-   };
-   ```
-
-   La política solo deja a esa clave escribir TXT en ese nombre. El fichero de zona lleva únicamente `SOA` y `NS`. Valida con `named-checkconf` y `named-checkzone`, y recarga con `rndc reload`.
-
-3. **Caddy con el plugin.** La imagen oficial no lo trae:
-
-   ```dockerfile
-   FROM caddy:builder AS b
-   RUN xcaddy build --with github.com/caddy-dns/rfc2136
-   FROM caddy:latest
-   COPY --from=b /usr/bin/caddy /usr/bin/caddy
-   ```
-
-   ```
-   {
-       https_port 8443
-       auto_https disable_redirects
-   }
-
-   casa.example.com {
-       tls {
-           dns rfc2136 {
-               key_name "caddy-key"
-               key_alg "hmac-sha256"
-               key "{env.TSIG_KEY}"
-               server "IP-DEL-BIND:53"
-           }
-           dns_challenge_override_domain casa.acme-dns.example.com
-           resolvers IP-DEL-BIND
-           propagation_delay 5s
-       }
-       reverse_proxy IP-PRIVADA:3000
-   }
-   ```
-
-   Pasa el secreto como variable de entorno (`TSIG_KEY`), no lo guardes en el repositorio. El puerto 8443 evita chocar con el 80 y el 443 si el servidor ya los usa (por ejemplo, DSM en Synology). Persiste `/data` de Caddy en un volumen para conservar certificados y cuenta.
-
-4. **Comprobar.** Abre `https://casa.example.com:8443` en el móvil, en la consola `window.isSecureContext` debe dar `true`, y el service worker debe aparecer registrado. Instala la app **desde esa URL**: una app instalada queda ligada a su origen, y cambiar de URL obliga a reinstalar y a elegir de nuevo el nombre. Si el nombre no resuelve en casa, revisa la protección contra *DNS rebinding* del router.
-
-Fuera de casa, la IP privada solo se alcanza con una VPN. Sin ella, la app instalada sigue abriendo y guarda lo que apuntes para enviarlo al volver.
-
-**Actualizaciones.** La versión de la app (`package.json` + una huella de `public/`) se ve en *Más* y en `/api/version`. Cuando la imagen del servidor cambia, el móvil descarga la interfaz nueva en segundo plano, borra la caché vieja y muestra el aviso «Hay una versión nueva»; al tocarlo se recarga, sin perder lo pendiente de enviar.
+La versión de la app (`package.json` + una huella de `public/`) se ve en *Más* y en `/api/version`. Cuando la imagen del servidor cambia, el móvil descarga la interfaz nueva en segundo plano, borra la caché vieja y muestra el aviso «Hay una versión nueva»; al tocarlo se recarga, sin perder lo pendiente de enviar.
 
 La sincronización en segundo plano con la app cerrada no está disponible en Safari ni Firefox, así que lo pendiente se envía al abrir la app o al recuperar la conexión.
 
 ## Avisos push
 
-Con la app servida por HTTPS, cada persona puede pulsar **🔔 Activar avisos** en *Más*: a partir de ahí, ese móvil recibe una notificación cuando la otra persona apunta una tarea (con el botón rápido o al parar el cronómetro), por ejemplo «Ana apuntó una tarea · 🍳 Cocinar · 25 min». No se avisa de ediciones ni borrados, y el aviso sale unos segundos después de apuntar para no avisar de algo que se deshace al momento.
+Con la app servida por HTTPS, cada persona puede pulsar **🔔 Activar avisos** en *Más*: a partir de ahí, ese móvil recibe una notificación cuando la otra persona apunta una tarea, por ejemplo «Ana apuntó una tarea · 🍳 Cocinar · 25 min». No se avisa de ediciones ni borrados, y el aviso sale unos segundos después de apuntar para no avisar de algo que se deshace al momento.
 
 - **iPhone**: iOS 16.4 o posterior y la app añadida a la pantalla de inicio (desde Safari, *Compartir → Añadir a pantalla de inicio*).
 - **Fuera de casa**: el servidor no habla con el móvil, entrega el aviso cifrado al servicio de push del navegador (Apple, Google o Mozilla), así que llega sin VPN. El servidor sí necesita salida a internet.
@@ -198,7 +152,7 @@ Pensada para una red doméstica con dos personas de confianza. La API identifica
 
 ## Estado
 
-La API, el historial de ediciones, el cronómetro, el registro por duración y día, y la interfaz móvil están probados (pruebas automáticas y recorridos en un navegador móvil simulado). De la integración con Home Assistant se han verificado el endpoint, las plantillas de los sensores y el comando de apuntar contra la API real, pero **aún no contra un Home Assistant real**. Tampoco se ha probado todavía la imagen Docker.
+La API, el historial de ediciones, el reparto y el registro por duración y día están probados (pruebas automáticas y recorridos en un navegador móvil simulado). De la integración con Home Assistant se han verificado el endpoint, las plantillas de los sensores y el comando de apuntar contra la API real, pero **aún no contra un Home Assistant real**. Tampoco se ha probado todavía la imagen Docker.
 
 ## Licencia
 
