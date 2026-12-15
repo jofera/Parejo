@@ -1027,8 +1027,21 @@ function sortable(box, parent, onDrop) {
 
 function peopleView() {
   const me = user(S.me);
-  const names = S.users.map((u) => h('label', null, `Nombre de la persona ${u.id === S.me ? '(tú)' : ''}`,
-    h('input', { type: 'text', value: u.name, maxlength: '30', onchange: (ev) => api(`/api/users/${u.id}`, { method: 'PATCH', body: { name: ev.target.value } }).then(reload).catch(fail) })));
+  // La etiqueta dice de quién es cada campo («Nombre de la persona» para los dos no aclaraba nada) y al
+  // guardar se confirma con un aviso: antes solo cambiaba el texto del pie.
+  const names = S.users.map((u) => h('label', null, u.id === S.me ? 'Tu nombre' : 'Nombre de la otra persona',
+    h('input', {
+      type: 'text', value: u.name, maxlength: '30',
+      onchange: async (ev) => {
+        const nombre = ev.target.value.trim();
+        if (!nombre || nombre === u.name) { ev.target.value = u.name; return; }
+        try {
+          await api(`/api/users/${u.id}`, { method: 'PATCH', body: { name: nombre } });
+          await reload();
+          toast(u.id === S.me ? `Ahora te llamas ${nombre}` : `La otra persona es ${nombre}`);
+        } catch (e) { ev.target.value = u.name; fail(e); }
+      },
+    })));
   return h('div', { class: 'view' },
     backBar('Personas'),
     h('section', { class: 'card' }, h('div', { class: 'form' }, names,
