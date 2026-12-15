@@ -529,6 +529,38 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     return { ok: true };
   });
 
+  // Fusiona dos tareas hoja: los registros de `:id` (origen) pasan a `into` (destino) y el origen se
+  // archiva (se oculta, no se borra). Con `dryRun` solo cuenta los registros que se moverían.
+  route('POST', '/api/tasks/(\\d+)/merge', (req, _q, body, m) => {
+    me(req);
+    const from = taskById(m[1]);
+    const raw = body?.into;
+    if (raw === undefined || raw === null || raw === '' || !Number.isFinite(Number(raw))) throw bad('Elige con qué tarea fusionarla.');
+    const into = taskById(raw);
+    if (into.id === from.id) throw bad('No puedes fusionar una tarea consigo misma.');
+    for (const t of [from, into]) {
+      if (get('SELECT 1 AS x FROM tasks WHERE parent_id = ?', t.id)) throw bad(`«${t.name}» tiene subtareas: fusiona sus subtareas, no el grupo.`);
+    }
+    for (const t of [from, into]) if (t.archived) throw bad(`«${t.name}» ya está oculta.`);
+
+    const dry = body?.dryRun === true;
+    let moved;
+    if (dry) {
+      moved = get('SELECT COUNT(*) AS n FROM entries WHERE task_id = ?', from.id).n;
+    } else {
+      db.exec('BEGIN');
+      try {
+        moved = Number(run('UPDATE entries SET task_id = ? WHERE task_id = ?', into.id, from.id).changes);
+        run('UPDATE tasks SET archived = 1 WHERE id = ?', from.id);
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    }
+    return { ok: true, moved, dry_run: dry, from: { id: from.id, name: from.name }, into: { id: into.id, name: into.name } };
+  });
+
   // Orden manual: el cliente manda la lista entera de hermanas (las tareas sueltas y los grupos, o las
 // subtareas de un grupo) en su nuevo orden. Se renumera para que no dependa de huecos en `sort`.
   route('POST', '/api/tasks/reorder', (req, _q, body) => {
