@@ -33,7 +33,7 @@ Home Assistant y la app hablan por la red local (de contenedor a contenedor), as
 | --- | --- |
 | `sensor.reparto_persona_1_semana`, `sensor.reparto_persona_2_semana` | Minutos de cada uno esta semana |
 | `sensor.reparto_persona_1_porcentaje`, `sensor.reparto_persona_2_porcentaje` | Porcentaje de cada uno |
-| `sensor.reparto_diferencia_semana` | Diferencia en minutos (positivo: Persona 1 va por delante) |
+| `sensor.reparto_diferencia_semana` | Diferencia en minutos (positivo: Persona 1 ha dedicado más minutos) |
 | `sensor.reparto_persona_1_hoy`, `sensor.reparto_persona_2_hoy` | Minutos de hoy |
 | `sensor.reparto_mensaje_semana` | Texto listo para notificar |
 | `binary_sensor.reparto_equilibrado` | Encendido si la diferencia es menor del 10 % |
