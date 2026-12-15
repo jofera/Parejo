@@ -180,7 +180,9 @@ html:has(#layer .sheet), html:has(#layer .sheet) body { overflow: hidden; oversc
 .mins button.habit { border: 2px dashed var(--accent); }
 .mins button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .mins button small { display: block; font-weight: 500; font-size: .68rem; opacity: .85; }
-.mins button.otros { color: var(--muted); }
+/* «Otros» en gris mientras no está elegido; elegido manda el `--accent-ink` de arriba (si no, #55635e
+   sobre el verde se queda en 1,39:1 y no se lee). */
+.mins button.otros:not([aria-pressed="true"]) { color: var(--muted); }
 /* Contador de la duración libre: aparece solo al elegir «Otros» */
 .stepper { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .stepper .step { flex: none; width: 52px; height: 52px; border-radius: 16px; background: var(--soft); font-size: 1.5rem; font-weight: 700; line-height: 1; display: grid; place-items: center; }
