@@ -38,7 +38,7 @@ const S = {
   skew: 0, histKind: 'week', histOpen: null, histTask: null, rankPeriod: 'week', renderToken: 0,
   offline: false, snapAt: null, update: false,
   // Menú «Más»: la sección abierta (null = portada) y qué grupos están desplegados en Tareas.
-  morePage: null, openGroups: new Set(), openArchived: false, sortMode: false,
+  morePage: null, openGroups: new Set(), openArchived: false, sortMode: false, taskQuery: '',
 };
 
 // Si el servidor no responde (sin red, fuera de casa, NAS apagado) el error lleva `offline: true`.
@@ -841,11 +841,16 @@ const backBar = (title, right) => h('div', { class: 'top sub' },
 
 // Tareas: una fila por grupo, plegada; al abrirla aparecen sus subtareas y «+ Añadir subtarea».
 // Con el modo ordenar activo, cada fila muestra ▲▼ para colocarla entre sus hermanas.
+// El buscador filtra por nombre (sin distinguir mayúsculas ni acentos) y despliega los grupos que casan.
+const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
 function tasksSettingsView() {
   const live = S.tasks.filter((t) => !t.archived);
   const roots = live.filter((t) => !t.parent_id).sort((a, b) => a.sort - b.sort);
   const archived = S.tasks.filter((t) => t.archived);
   const kidsOf = (id) => live.filter((t) => t.parent_id === id).sort((a, b) => a.sort - b.sort);
+  const query = () => S.taskQuery.trim();
+  const searching = () => !S.sortMode && !!query();
 
   const movers = (t, list) => {
     const i = list.findIndex((x) => x.id === t.id);
@@ -857,41 +862,77 @@ function tasksSettingsView() {
       h('button', { class: 'mv', disabled: i >= list.length - 1, 'aria-label': `Bajar ${t.name}`, onclick: () => go('down') }, '▼'));
   };
 
+  const nSub = (n) => `${n} ${n === 1 ? 'subtarea' : 'subtareas'}`;
+
   const taskRow = (t, list) => h('div', { class: `row${t.parent_id ? ' child' : ''}` },
     h('button', { class: 'grow', onclick: () => taskEditSheet(t) },
       h('span', { class: 'em' }, t.emoji),
       h('span', { class: 'main' }, h('b', null, t.name),
-        h('span', null, isGroup(t) ? `${kidsOf(t.id).length} subtareas` : `Habitual: ${t.default_min} min`)),
+        h('span', null, isGroup(t) ? nSub(kidsOf(t.id).length) : `Habitual: ${t.default_min} min`)),
       S.sortMode ? null : h('span', { class: 'edit' }, '✎')),
     S.sortMode && movers(t, list));
 
-  const groupBlock = (g) => {
-    const kids = kidsOf(g.id);
-    const open = S.openGroups.has(g.id);
-    return [
-      h('div', { class: `row group${open ? ' open' : ''}`, 'aria-expanded': open ? 'true' : 'false' },
-        h('button', { class: 'grow', onclick: () => { if (open) S.openGroups.delete(g.id); else S.openGroups.add(g.id); render(); } },
-          h('span', { class: 'em' }, g.emoji),
-          h('span', { class: 'main' }, h('b', null, g.name), h('span', null, `${kids.length} subtareas`)),
-          h('span', { class: 'chev' }, open ? '▾' : '▸')),
-        S.sortMode ? movers(g, roots) : h('button', { class: 'edit', 'aria-label': `Editar ${g.name}`, onclick: () => taskEditSheet(g) }, '✎')),
-      open && kids.map((c) => taskRow(c, kids)),
-      open && h('button', { class: 'link left subadd', onclick: () => taskEditSheet(null, g.id) }, '+ Añadir subtarea'),
-    ];
+  const groupBlock = (g, open, kids, total = kids.length) => [
+    h('div', { class: `row group${open ? ' open' : ''}`, 'aria-expanded': open ? 'true' : 'false' },
+      h('button', { class: 'grow', onclick: () => { if (open) S.openGroups.delete(g.id); else S.openGroups.add(g.id); render(); } },
+        h('span', { class: 'em' }, g.emoji),
+        h('span', { class: 'main' }, h('b', null, g.name),
+          h('span', null, kids.length === total ? nSub(total) : `${kids.length} de ${total}`)),
+        h('span', { class: 'chev' }, open ? '▾' : '▸')),
+      S.sortMode ? movers(g, roots) : h('button', { class: 'edit', 'aria-label': `Editar ${g.name}`, onclick: () => taskEditSheet(g) }, '✎')),
+    open && kids.map((c) => taskRow(c, kids)),
+    // Al buscar, el grupo se abre solo para enseñar lo que coincide: ahí no se ofrece añadir.
+    open && !searching() && h('button', { class: 'link left subadd', onclick: () => taskEditSheet(null, g.id) }, '+ Añadir subtarea'),
+  ];
+
+  const rows = () => {
+    const q = norm(query());
+    const hit = (t) => !q || norm(t.name).includes(q);
+    const out = [];
+    for (const t of roots) {
+      if (!isGroup(t)) { if (hit(t)) out.push(taskRow(t, roots)); continue; }
+      const kids = kidsOf(t.id);
+      const matching = q ? kids.filter(hit) : kids;
+      if (q && !hit(t) && !matching.length) continue;
+      out.push(groupBlock(t, q ? true : S.openGroups.has(t.id), matching, kids.length));
+    }
+    if (q && !out.length) out.push(h('p', { class: 'hint' }, `Ninguna tarea coincide con «${query()}».`));
+    return out;
   };
+
+  const list = h('div', { class: 'tasklist' }, rows());
+
+  const clear = h('button', { class: 'clear', 'aria-label': 'Borrar la búsqueda', onclick: () => { S.taskQuery = ''; render(); } }, '✕');
+  clear.hidden = !S.taskQuery;
+  const search = h('div', { class: 'search' },
+    h('input', { type: 'search', value: S.taskQuery, placeholder: 'Buscar tarea', 'aria-label': 'Buscar tarea', autocomplete: 'off',
+      // Se repinta solo la lista: así el campo no pierde el foco al escribir.
+      oninput: (ev) => {
+        S.taskQuery = ev.target.value;
+        list.replaceChildren(...rows().flat(Infinity).filter(Boolean));
+        clear.hidden = !ev.target.value;
+        extra.hidden = !!ev.target.value.trim();
+      } }),
+    clear);
+
+  // Ocultas y ordenar no tienen sentido mientras se busca.
+  const extra = h('div', null,
+    archived.length === 0 ? null : h('button', { class: `row group${S.openArchived ? ' open' : ''}`, 'aria-expanded': S.openArchived ? 'true' : 'false',
+      onclick: () => { S.openArchived = !S.openArchived; render(); } },
+      h('span', { class: 'em' }, '🗄️'),
+      h('span', { class: 'main' }, h('b', null, 'Ocultas'), h('span', null, `${archived.length} ${archived.length === 1 ? 'tarea' : 'tareas'}`)),
+      h('span', { class: 'chev' }, S.openArchived ? '▾' : '▸')),
+    S.openArchived && archived.map((t) => taskRow(t, archived)),
+    h('button', { class: 'link left sortlink', onclick: () => { S.sortMode = !S.sortMode; S.taskQuery = ''; render(); } },
+      S.sortMode ? '✓ Listo' : '↕ Ordenar'));
+  extra.hidden = searching();
 
   return h('div', { class: 'view' },
     backBar('Tareas', h('button', { class: 'right', onclick: () => taskEditSheet(null) }, '+ Nueva')),
     h('section', { class: 'card' },
-      roots.map((t) => (isGroup(t) ? groupBlock(t) : taskRow(t, roots))),
-      archived.length === 0 ? null : h('button', { class: `row group${S.openArchived ? ' open' : ''}`, 'aria-expanded': S.openArchived ? 'true' : 'false',
-        onclick: () => { S.openArchived = !S.openArchived; render(); } },
-        h('span', { class: 'em' }, '🗄️'),
-        h('span', { class: 'main' }, h('b', null, 'Ocultas'), h('span', null, `${archived.length} ${archived.length === 1 ? 'tarea' : 'tareas'}`)),
-        h('span', { class: 'chev' }, S.openArchived ? '▾' : '▸')),
-      S.openArchived && archived.map((t) => taskRow(t, archived)),
-      h('button', { class: 'link left sortlink', onclick: () => { S.sortMode = !S.sortMode; render(); } },
-        S.sortMode ? '✓ Listo' : '↕ Ordenar')),
+      S.sortMode ? null : search,
+      list,
+      extra),
     h('p', { class: 'hint' }, S.sortMode
       ? 'Coloca cada tarea entre sus hermanas. Los grupos se ordenan aparte de sus subtareas.'
       : 'Los grupos no se apuntan: se apunta en cada subtarea.'));
