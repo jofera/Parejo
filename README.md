@@ -30,7 +30,7 @@ Si quieres, antes de guardar escribe un **comentario** («cena, lasaña», «com
 - **Reparto**: el del día, en la pantalla de inicio, y el de cada semana, mes y año en el historial.
 - **Historial**: por **días**, semanas, meses y años. Al abrir un día ves **lo que se apuntó, en orden** (con lo que siga sin enviarse desde el móvil); al abrir una semana o un mes, el **resumen por tarea** —cuánto ha hecho cada uno— y, al tocar una tarea, sus registros.
 - **Sin conexión**: si el móvil no llega al servidor, lo que apuntas se guarda en el móvil, se ve marcado como pendiente y se envía solo al volver la conexión o al reabrir la app, sin duplicados. La última pantalla queda guardada para consultarla. Para que la app *abra* sin conexión hace falta servirla por HTTPS (ver abajo).
-- **Cada uno edita lo suyo** (tarea, duración o día). Todo cambio exige un motivo y queda en un historial (cuándo, qué cambió y por qué). Eliminar es «borrado lógico».
+- **Cada uno edita lo suyo** (tarea, duración o día). Todo cambio queda en un historial (cuándo, qué cambió y por qué): el motivo se puede escribir, y si no se escribe se deduce de lo que cambió. Eliminar es «borrado lógico».
 - **Avisos push**: cada móvil puede activar en *Ajustes* un aviso cuando la otra persona apunta una tarea (necesita HTTPS; ver abajo).
 - **Home Assistant** (ver abajo): sensores, panel, resumen semanal por notificación y registro desde NFC o botones.
 - La semana empieza en lunes.
