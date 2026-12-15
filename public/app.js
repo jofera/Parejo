@@ -100,6 +100,11 @@ function dayLabel(ms) {
   return new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' }).format(ms);
 }
 function periodLabel(kind, p, i) {
+  if (kind === 'day') {
+    if (i === 0) return 'Hoy';
+    if (i === 1) return 'Ayer';
+    return new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' }).format(p.from);
+  }
   if (kind === 'week') {
     if (i === 0) return 'Esta semana';
     if (i === 1) return 'Semana pasada';
@@ -652,7 +657,8 @@ function homeView() {
 }
 
 async function historyView() {
-  const { periods } = await apiCached(`/api/history?kind=${S.histKind}&n=${S.histKind === 'year' ? 5 : 12}`);
+  const cuantos = S.histKind === 'day' ? 14 : S.histKind === 'year' ? 5 : 12;
+  const { periods } = await apiCached(`/api/history?kind=${S.histKind}&n=${cuantos}`);
   let detail = null;
   const open = periods.find((p) => p.from === S.histOpen);
   if (open) {
@@ -663,7 +669,7 @@ async function historyView() {
   }
 
   const seg = h('div', { class: 'seg-ctl', role: 'group', 'aria-label': 'Periodo' },
-    [['week', 'Semanas'], ['month', 'Meses'], ['year', 'Años']].map(([k, label]) =>
+    [['day', 'Días'], ['week', 'Semanas'], ['month', 'Meses'], ['year', 'Años']].map(([k, label]) =>
       h('button', { 'aria-pressed': String(S.histKind === k), onclick: () => { S.histKind = k; S.histOpen = null; S.histTask = null; render(); } }, label)));
 
   const rows = periods.map((p, i) => {
@@ -674,7 +680,7 @@ async function historyView() {
         h('div', { class: 'head' }, h('b', null, periodLabel(S.histKind, p, i)), h('span', null, tot ? fmtDur(tot) : 'sin datos')),
         splitBar(p.totals),
         tot ? whoLine(p.totals) : null),
-      isOpen && h('div', { class: 'period-detail' }, taskSummary(detail)));
+      isOpen && h('div', { class: 'period-detail' }, S.histKind === 'day' ? dayEntries(p, detail) : taskSummary(detail)));
   });
 
   return h('div', { class: 'view' },
@@ -695,6 +701,17 @@ function entryGroups(entries) {
 }
 
 // Resumen de un periodo por tarea (subtareas bajo su grupo); al tocar una se ven sus registros por día.
+// Lo apuntado en un día, en orden, con lo que aún no ha salido del móvil incluido: si no, un apunte
+// hecho sin conexión no aparecería en ningún sitio desde que Inicio dejó de listarlos.
+function dayEntries(period, entries) {
+  const ya = new Set(entries.map(entryKey));
+  const pendientes = pendingEntries().filter((p) => p.start >= period.from && p.start < period.to && !ya.has(entryKey(p)));
+  // Por hora; lo apuntado de otro día cae a mediodía, así que ahí desempata el orden en que se apuntó.
+  const todos = [...entries, ...pendientes].sort((a, b) => a.start - b.start || a.id - b.id);
+  if (!todos.length) return h('p', { class: 'empty-note' }, 'Nada apuntado este día.');
+  return h('div', null, todos.map((e) => entryRow(e)));
+}
+
 function taskSummary(entries) {
   if (!entries.length) return h('p', { class: 'empty-note' }, 'Nada apuntado en este periodo.');
   const groups = new Map();

@@ -229,7 +229,7 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
   route('GET', '/api/history', (req, q) => {
     me(req);
     const kind = q.get('kind') || 'week';
-    if (!['week', 'month', 'year'].includes(kind)) throw bad('Periodo no válido');
+    if (!['day', 'week', 'month', 'year'].includes(kind)) throw bad('Periodo no válido');
     const n = Math.min(Math.max(Number(q.get('n')) || 12, 1), 60);
     const periods = [];
     for (let i = 0; i < n; i++) {

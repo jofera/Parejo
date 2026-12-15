@@ -111,6 +111,8 @@ nav button[aria-current="page"] .ic { filter: none; opacity: 1; }
 .period:first-child { border-top: 0; }
 .period .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .period .head b { font-weight: 650; }
+/* En el historial el nombre manda: mejor dos líneas que cortado */
+.period-detail .row .main b { white-space: normal; }
 .period .head span { color: var(--muted); font-size: .85rem; }
 .period .split { height: 10px; }
 .period-detail { padding: 0 0 8px; }
