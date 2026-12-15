@@ -37,7 +37,7 @@ const S = {
   users: [], tasks: [], notes: {}, active: [], settings: {}, week: null, today: [], order: null,
   skew: 0, histKind: 'week', histOpen: null, histTask: null, rankPeriod: 'week', renderToken: 0,
   offline: false, snapAt: null, update: false,
-  // Menú «Más»: la sección abierta (null = portada) y qué grupos están desplegados en Tareas.
+  // Ajustes: la sección abierta (null = portada) y qué grupos están desplegados en Tareas.
   morePage: null, openGroups: new Set(), openArchived: false, sortMode: false, taskQuery: '',
 };
 
@@ -808,9 +808,9 @@ function taskEditSheet(t, presetParent = null, from = null) {
   });
 }
 
-/* ---------- ajustes (Más) ---------- */
-// Portada del menú: tres secciones cortas en vez de una lista larga con todo mezclado.
-// Volver a pulsar «Más» en la barra de abajo devuelve siempre a esta portada.
+/* ---------- ajustes ---------- */
+// Portada de Ajustes: tres secciones cortas en vez de una lista larga con todo mezclado.
+// Volver a pulsar «Ajustes» en la barra de abajo devuelve siempre a esta portada.
 async function moreView() {
   if (S.morePage === 'tasks') return tasksSettingsView();
   if (S.morePage === 'people') return peopleView();
@@ -821,7 +821,7 @@ async function moreView() {
   const live = S.tasks.filter((t) => !t.archived);
   const roots = live.filter((t) => !t.parent_id);
   return h('div', { class: 'view' },
-    h('div', { class: 'top' }, h('h1', null, 'Más')),
+    h('div', { class: 'top' }, h('h1', null, 'Ajustes')),
     h('section', { class: 'card' }, h('div', { class: 'form' },
       menuRow('🗂️', 'Tareas', `${roots.length} tareas · crear, editar y ocultar`, 'tasks'),
       menuRow('👤', 'Personas', S.users.map((u) => u.name).join(' y '), 'people'),
@@ -835,11 +835,11 @@ const menuRow = (icon, title, sub, page) => h('button', { class: 'row menu', onc
   h('span', { class: 'chev' }, '›'));
 
 const backBar = (title, right) => h('div', { class: 'top sub' },
-  h('button', { class: 'back', 'aria-label': 'Volver a Más', onclick: () => { S.morePage = null; scrollTo(0, 0); render(); } }, '‹'),
+  h('button', { class: 'back', 'aria-label': 'Volver a Ajustes', onclick: () => { S.morePage = null; scrollTo(0, 0); render(); } }, '‹'),
   h('h1', null, title),
   right || null);
 
-// Tareas: una fila por grupo, plegada; al abrirla aparecen sus subtareas y «+ Añadir subtarea».
+// Ajustes → Tareas: una fila por grupo, plegada; al abrirla aparecen sus subtareas y «+ Añadir subtarea».
 // Con el modo ordenar activo, cada fila muestra ▲▼ para colocarla entre sus hermanas.
 // El buscador filtra por nombre (sin distinguir mayúsculas ni acentos) y despliega los grupos que casan.
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -1071,7 +1071,7 @@ async function pushBody() {
 }
 
 /* ---------- estructura ---------- */
-const TABS = [['home', '🏠', 'Inicio'], ['history', '📅', 'Historial'], ['ranking', '⚖️', 'Reparto'], ['more', '⚙️', 'Más']];
+const TABS = [['home', '🏠', 'Inicio'], ['history', '📅', 'Historial'], ['ranking', '⚖️', 'Reparto'], ['more', '⚙️', 'Ajustes']];
 
 function nav() {
   return h('nav', { 'aria-label': 'Secciones' }, h('div', { class: 'inner' }, TABS.map(([k, ic, label]) =>

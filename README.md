@@ -26,20 +26,20 @@ Si quieres, antes de guardar escribe un **comentario** («cena, lasaña», «com
 
 - **Apuntar por duración**: tarea → duración → *Guardar*. También puedes escribir otra duración a mano, o apuntar un día distinto de hoy («Ayer» / «Otro día»).
 - **Comentarios** por registro, con sugerencias de los que más usas en cada tarea.
-- **Grupos de tareas**: una tarea puede tener subtareas (p. ej. «Ropa» → poner la lavadora, tender, recoger, doblar, planchar). Se apunta siempre en la subtarea; el reparto suma por grupo y detalla cada parte. Se crean desde *Más → Tareas*: los grupos van plegados y al abrirlos hay **+ Añadir subtarea**. Arriba hay un **buscador** que ignora mayúsculas y acentos y despliega los grupos cuya subtarea coincide.
+- **Grupos de tareas**: una tarea puede tener subtareas (p. ej. «Ropa» → poner la lavadora, tender, recoger, doblar, planchar). Se apunta siempre en la subtarea; el reparto suma por grupo y detalla cada parte. Se crean desde *Ajustes → Tareas*: los grupos van plegados y al abrirlos hay **+ Añadir subtarea**. Arriba hay un **buscador** que ignora mayúsculas y acentos y despliega los grupos cuya subtarea coincide.
 - **Reparto**: el del día, en la pantalla de inicio, y el de cada semana, mes y año en el historial.
 - **Historial por tareas**: al abrir un periodo ves un **resumen por tarea** (cuánto ha hecho cada uno) y, al tocar una, sus registros.
 - **Sin conexión**: si el móvil no llega al servidor, lo que apuntas se guarda en el móvil, se ve marcado como pendiente y se envía solo al volver la conexión o al reabrir la app, sin duplicados. La última pantalla queda guardada para consultarla. Para que la app *abra* sin conexión hace falta servirla por HTTPS (ver abajo).
 - **Cada uno edita lo suyo** (tarea, duración o día). Todo cambio exige un motivo y queda en un historial (cuándo, qué cambió y por qué). Eliminar es «borrado lógico».
-- **Avisos push**: cada móvil puede activar en *Más* un aviso cuando la otra persona apunta una tarea (necesita HTTPS; ver abajo).
+- **Avisos push**: cada móvil puede activar en *Ajustes* un aviso cuando la otra persona apunta una tarea (necesita HTTPS; ver abajo).
 - **Home Assistant** (ver abajo): sensores, panel, resumen semanal por notificación y registro desde NFC o botones.
 - La semana empieza en lunes.
 
 Fuera de esta versión: asignación automática de tareas, pesos por esfuerzo y varios hogares.
 
-| Reparto | Más | Tareas |
+| Reparto | Ajustes | Tareas |
 |:---:|:---:|:---:|
-| ![Reparto](docs/img/04-reparto.png) | ![Más](docs/img/05-mas.png) | ![Tareas](docs/img/06-tareas.png) |
+| ![Reparto](docs/img/04-reparto.png) | ![Ajustes](docs/img/05-ajustes.png) | ![Tareas](docs/img/06-tareas.png) |
 
 ## Instalación
 
@@ -90,7 +90,7 @@ Para que arranque solo con el equipo, usa un servicio de tu sistema (systemd, pm
 
 | Variable | Para qué sirve |
 | --- | --- |
-| `USERS` | Nombres de las dos personas, separados por coma. Solo se usan la primera vez; después se cambian desde *Más*. |
+| `USERS` | Nombres de las dos personas, separados por coma. Solo se usan la primera vez; después se cambian desde *Ajustes*. |
 | `TZ` | Zona horaria; determina cuándo empieza el día y la semana. |
 | `PORT` | Puerto (3000 por defecto). |
 | `DATA_DIR` | Carpeta de la base de datos (`./data` sin Docker, `/data` en la imagen). |
@@ -107,13 +107,13 @@ Instrucciones detalladas, con una receta de Caddy + BIND: **[docs/https.md](docs
 
 ## Actualizaciones
 
-La versión de la app (`package.json` + una huella de `public/`) se ve en *Más* y en `/api/version`. Cuando la imagen del servidor cambia, el móvil descarga la interfaz nueva en segundo plano, borra la caché vieja y muestra el aviso «Hay una versión nueva»; al tocarlo se recarga, sin perder lo pendiente de enviar.
+La versión de la app (`package.json` + una huella de `public/`) se ve en *Ajustes* y en `/api/version`. Cuando la imagen del servidor cambia, el móvil descarga la interfaz nueva en segundo plano, borra la caché vieja y muestra el aviso «Hay una versión nueva»; al tocarlo se recarga, sin perder lo pendiente de enviar.
 
 La sincronización en segundo plano con la app cerrada no está disponible en Safari ni Firefox, así que lo pendiente se envía al abrir la app o al recuperar la conexión.
 
 ## Avisos push
 
-Con la app servida por HTTPS, cada persona puede pulsar **🔔 Activar avisos** en *Más*: a partir de ahí, ese móvil recibe una notificación cuando la otra persona apunta una tarea, por ejemplo «Ana apuntó una tarea · 🍳 Cocinar · 25 min». No se avisa de ediciones ni borrados, y el aviso sale unos segundos después de apuntar para no avisar de algo que se deshace al momento.
+Con la app servida por HTTPS, cada persona puede pulsar **🔔 Activar avisos** en *Ajustes*: a partir de ahí, ese móvil recibe una notificación cuando la otra persona apunta una tarea, por ejemplo «Ana apuntó una tarea · 🍳 Cocinar · 25 min». No se avisa de ediciones ni borrados, y el aviso sale unos segundos después de apuntar para no avisar de algo que se deshace al momento.
 
 - **iPhone**: iOS 16.4 o posterior y la app añadida a la pantalla de inicio (desde Safari, *Compartir → Añadir a pantalla de inicio*).
 - **Fuera de casa**: el servidor no habla con el móvil, entrega el aviso cifrado al servicio de push del navegador (Apple, Google o Mozilla), así que llega sin VPN. El servidor sí necesita salida a internet.
