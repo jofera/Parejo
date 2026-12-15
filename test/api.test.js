@@ -411,3 +411,89 @@ test('el detalle de un periodo no se corta en 500 registros', async () => {
   const all = await call('GET', `/api/entries?from=${from}&to=${to}&limit=20000`, 1);
   assert.equal(all.data.entries.length, 505);
 });
+
+test('personas: se renombran, pero no a vacío ni a un nombre eterno', async () => {
+  const nombre = async () => (await call('GET', '/api/users', 1)).data.users.find((u) => u.id === 1).name;
+  try {
+    assert.equal((await call('PATCH', '/api/users/1', 1, { name: '  Ana María  ' })).status, 200);
+    assert.equal(await nombre(), 'Ana María', 'se quitan los espacios de los extremos');
+
+    await call('PATCH', '/api/users/1', 1, { name: 'x'.repeat(40) });
+    assert.equal((await nombre()).length, 30, 'un nombre larguísimo se recorta');
+
+    assert.equal((await call('PATCH', '/api/users/1', 1, { name: '   ' })).status, 400);
+    assert.equal((await call('PATCH', '/api/users/1', 1, {})).status, 400, 'sin nombre no hay cambio');
+    assert.equal((await call('PATCH', '/api/users/7', 1, { name: 'Nadie' })).status, 404);
+  } finally {
+    await call('PATCH', '/api/users/1', 1, { name: 'Ana' }); // como estaba
+  }
+  assert.equal(await nombre(), 'Ana');
+});
+
+test('tareas: nombre obligatorio, duración acotada y tarea que no existe', async () => {
+  const mia = async (id) => (await call('GET', '/api/bootstrap', 1)).data.tasks.find((t) => t.id === id);
+  assert.equal((await call('POST', '/api/tasks', 1, { name: '   ' })).status, 400);
+
+  const { data: nueva } = await call('POST', '/api/tasks', 1, { name: 'Regar el patio', default_min: 999 });
+  assert.equal((await mia(nueva.id)).default_min, 240, 'por arriba se acota a 4 h');
+  assert.equal((await mia(nueva.id)).emoji, '🏠', 'sin icono, el de casa');
+
+  const { data: corta } = await call('POST', '/api/tasks', 1, { name: 'Otra', default_min: -5 });
+  assert.equal((await mia(corta.id)).default_min, 1, 'por abajo se acota a 1 min');
+
+  assert.equal((await call('PATCH', `/api/tasks/${nueva.id}`, 1, { name: '  ' })).status, 400);
+  assert.equal((await call('PATCH', '/api/tasks/9999', 1, { name: 'Fantasma' })).status, 400);
+  assert.equal((await call('POST', '/api/tasks', 1, { name: 'Con padre que no existe', parent: 9999 })).status, 400);
+});
+
+test('lo que no existe: ruta o método', async () => {
+  assert.equal((await call('GET', '/api/no-existe', 1)).status, 404);
+  assert.equal((await call('POST', '/api/bootstrap', 1, {})).status, 404, 'ese método no toca ahí');
+  // los ficheros de la interfaz solo se sirven con GET/HEAD
+  const res = await fetch(base + '/index.html', { method: 'POST' });
+  assert.equal(res.status, 405);
+});
+
+test('ni en el futuro ni de hace un año', async () => {
+  const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
+  // horas que terminan después de ahora: se rechaza
+  assert.equal((await call('POST', '/api/entries/quick', 1, {
+    task: 1, from: hhmm(clock - 2 * 3600_000), to: hhmm(clock + 2 * 3600_000),
+  })).status, 400, 'no se apunta en el futuro');
+  // por duración, con la hora del toque en el futuro: no falla, se recorta a ahora
+  const { data } = await call('POST', '/api/entries/quick', 1, { task: 1, minutes: 15, at: clock + 3 * 3600_000 });
+  assert.equal(data.entry.end, clock, 'el apunte se queda en el momento de guardarlo');
+  assert.equal(data.entry.start, clock - 15 * 60_000);
+  // y demasiado antiguo tampoco
+  assert.equal((await call('POST', '/api/entries/quick', 1, {
+    task: 1, day: '2020-01-01', from: '10:00', to: '11:00',
+  })).status, 400, 'un día de hace años no entra');
+});
+
+test('bounds(): bordes de mes y de año, cambio de hora y periodo desconocido', () => {
+  const HORA = 3600_000;
+  // En España el reloj se mueve el último domingo de marzo y el de octubre.
+  const primavera = bounds('day', 0, new Date(2026, 2, 29, 12).getTime());
+  assert.equal(primavera.to - primavera.from, 23 * HORA, 'ese día dura una hora menos');
+  const otono = bounds('day', 0, new Date(2026, 9, 25, 12).getTime());
+  assert.equal(otono.to - otono.from, 25 * HORA, 'y ese, una más');
+  assert.equal(new Date(primavera.from).getHours(), 0, 'el día empieza a medianoche');
+
+  const marzo = bounds('month', 0, new Date(2026, 2, 15).getTime());
+  assert.equal(new Date(marzo.from).getDate(), 1);
+  assert.equal(new Date(marzo.to - 1).getDate(), 31);
+  const diciembre = bounds('month', 0, new Date(2026, 11, 20).getTime());
+  assert.equal(new Date(diciembre.to).getFullYear(), 2027, 'diciembre termina en enero');
+
+  const anio = bounds('year', 0, new Date(2026, 5, 1).getTime());
+  assert.deepEqual([new Date(anio.from).getFullYear(), new Date(anio.from).getMonth()], [2026, 0]);
+  assert.equal(new Date(anio.to).getFullYear(), 2027);
+
+  const todo = bounds('all');
+  assert.ok(todo.from < todo.to);
+  assert.throws(() => bounds('siglo'), /Periodo desconocido/);
+
+  // y las utilidades de día
+  assert.equal(dayStr(new Date(2026, 2, 29, 23, 30).getTime()), '2026-03-29');
+  assert.equal(new Date(noonOf('2026-03-29')).getHours(), 12);
+});
