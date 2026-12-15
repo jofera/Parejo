@@ -28,7 +28,7 @@ rest:
         unique_id: reparto_persona_2_porcentaje
         value_template: "{{ value_json.week.people[1].percent }}"
         unit_of_measurement: "%"
-      # Positivo: Persona 1 va por delante. Negativo: va por delante la otra persona.
+      # Positivo: Persona 1 ha dedicado más minutos. Negativo: la otra persona.
       - name: "Reparto diferencia semana"
         unique_id: reparto_diferencia_semana
         value_template: "{{ value_json.week.diff_minutes }}"
