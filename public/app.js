@@ -360,9 +360,13 @@ function splitBar(totals, extra = '') {
 
 function whoLine(totals) {
   const tot = S.users.reduce((s, u) => s + (totals[u.id] || 0), 0);
+  // Se redondea el porcentaje de la primera persona y la otra recibe el complemento: redondeando cada
+  // uno por su cuenta, 75 y 45 min salían 63 % y 38 % (101 %) y parecía que la app no sabía sumar.
+  const primero = tot ? Math.round(((totals[S.users[0].id] || 0) / tot) * 100) : null;
+  const pct = (u) => (u.id === S.users[0].id ? primero : 100 - primero);
   const cell = (u) => h('div', null,
     h('div', { class: 'n' }, h('span', { class: 'dot', style: `background:${u.color}` }), u.id === S.me ? `${u.name} (tú)` : u.name),
-    h('div', { class: 't' }, `${fmtDur(totals[u.id] || 0)}${tot ? ` · ${Math.round(((totals[u.id] || 0) / tot) * 100)} %` : ''}`));
+    h('div', { class: 't' }, `${fmtDur(totals[u.id] || 0)}${tot ? ` · ${pct(u)} %` : ''}`));
   return h('div', { class: 'who' }, cell(S.users[0]), cell(S.users[1]));
 }
 
