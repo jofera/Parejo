@@ -258,7 +258,7 @@ test('grupos de tareas: solo se apunta en las subtareas', async () => {
   assert.equal((await call('PATCH', `/api/entries/${e.entry.id}`, 1, { task: colada, reason: 'prueba' })).status, 400);
 });
 
-test('reordenar: mueve entre sus hermanas y no se sale del extremo', async () => {
+test('orden manual: se manda la lista entera y se renumera', async () => {
   const mk = async (body) => (await call('POST', '/api/tasks', 1, body)).data.id;
   const g = await mk({ name: 'Jardín', emoji: '🌿' });
   const a = await mk({ name: 'Regar', default_min: 5, parent: g });
@@ -269,23 +269,34 @@ test('reordenar: mueve entre sus hermanas y no se sale del extremo', async () =>
     .filter((t) => t.parent_id === pid && !t.archived).map((t) => t.name);
   assert.deepEqual(await order(g), ['Regar', 'Podar', 'Barrer']);
 
-  assert.equal((await call('POST', `/api/tasks/${c}/move`, 1, { dir: 'up' })).status, 200);
-  assert.deepEqual(await order(g), ['Regar', 'Barrer', 'Podar']);
-  assert.equal((await call('POST', `/api/tasks/${a}/move`, 1, { dir: 'down' })).status, 200);
+  // las subtareas de un grupo
+  assert.equal((await call('POST', '/api/tasks/reorder', 1, { parent: g, ids: [c, a, b] })).status, 200);
   assert.deepEqual(await order(g), ['Barrer', 'Regar', 'Podar']);
 
-  // extremos y direcciones absurdas (orden: Barrer, Regar, Podar)
-  assert.equal((await call('POST', `/api/tasks/${c}/move`, 1, { dir: 'up' })).status, 400);
-  assert.equal((await call('POST', `/api/tasks/${b}/move`, 1, { dir: 'down' })).status, 400);
-  assert.equal((await call('POST', `/api/tasks/${b}/move`, 1, { dir: 'lado' })).status, 400);
+  // y las tareas sueltas con los grupos, en su propia lista
+  const roots = async () => (await call('GET', '/api/bootstrap', 1)).data.tasks
+    .filter((t) => !t.parent_id && !t.archived).map((t) => t.name);
+  const antes = await roots();
+  const girado = [...antes.slice(1), antes[0]];
+  const ids = (await call('GET', '/api/bootstrap', 1)).data.tasks.filter((t) => !t.parent_id && !t.archived).map((t) => t.id);
+  assert.equal((await call('POST', '/api/tasks/reorder', 1, { parent: null, ids: [...ids.slice(1), ids[0]] })).status, 200);
+  assert.deepEqual(await roots(), girado);
 
-  // mover una raíz no toca el orden dentro del grupo
-  await call('POST', `/api/tasks/${g}/move`, 1, { dir: 'up' });
+  // mover las raíces no toca el orden de dentro del grupo
   assert.deepEqual(await order(g), ['Barrer', 'Regar', 'Podar']);
-  // y una tarea oculta no cuenta como hermana
+
+  // listas incompletas, repetidas o de otro grupo: se rechazan
+  assert.equal((await call('POST', '/api/tasks/reorder', 1, { parent: g, ids: [c, a] })).status, 400);
+  assert.equal((await call('POST', '/api/tasks/reorder', 1, { parent: g, ids: [c, a, a] })).status, 400);
+  assert.equal((await call('POST', '/api/tasks/reorder', 1, { parent: g, ids: [c, a, 9999] })).status, 400);
+  assert.equal((await call('POST', '/api/tasks/reorder', 1, { parent: 9999, ids: [c, a, b] })).status, 400);
+  assert.equal((await call('POST', '/api/tasks/reorder', 1, { parent: g })).status, 400);
+  // y una hermana oculta no cuenta: la lista sin ella sigue valiendo
   await call('PATCH', `/api/tasks/${a}`, 1, { archived: true });
-  assert.equal((await call('POST', `/api/tasks/${b}/move`, 1, { dir: 'up' })).status, 200);
+  assert.equal((await call('POST', '/api/tasks/reorder', 1, { parent: g, ids: [b, c] })).status, 200);
   assert.deepEqual(await order(g), ['Podar', 'Barrer']);
+  // con la oculta incluida, no
+  assert.equal((await call('POST', '/api/tasks/reorder', 1, { parent: g, ids: [b, c, a] })).status, 400);
 });
 
 test('migra una base de datos anterior sin grupos', async () => {
