@@ -546,6 +546,24 @@ test('fusionar con dryRun cuenta los registros sin cambiar nada', async () => {
   assert.equal((await taskOf(a)).archived, false);
 });
 
+test('fusionar: el aviso cuenta los registros visibles, no los borrados', async () => {
+  const a = await newTask('Visible A');
+  const b = await newTask('Visible B');
+  const uno = await quick(1, a, 10);
+  const dos = await quick(1, a, 5);
+  assert.equal((await call('DELETE', `/api/entries/${dos.id}`, 1, { reason: 'prueba' })).status, 200);
+
+  const seco = await call('POST', `/api/tasks/${a}/merge`, 1, { into: b, dryRun: true });
+  assert.equal(seco.data.moved, 1, 'solo el que se ve');
+
+  const real = await call('POST', `/api/tasks/${a}/merge`, 1, { into: b });
+  assert.equal(real.data.moved, 1);
+  // El borrado también viaja: nada se queda huérfano en la tarea oculta.
+  const { data: filas } = await call('GET', '/api/entries?from=1&limit=20000', 1);
+  assert.equal(filas.entries.filter((e) => e.task_id === b).length, 1);
+  assert.equal(filas.entries.some((e) => e.id === uno.id && e.task_id === b), true);
+});
+
 test('fusionar: validaciones', async () => {
   const a = await newTask('Val A');
   const b = await newTask('Val B');

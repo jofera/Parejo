@@ -544,13 +544,17 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     for (const t of [from, into]) if (t.archived) throw bad(`«${t.name}» ya está oculta.`);
 
     const dry = body?.dryRun === true;
+    // El aviso habla de los registros que la persona ve: los borrados (borrado lógico) viajan con la
+    // tarea, pero no se cuentan, que prometer 5 cuando en pantalla hay 2 no cuadra con lo confirmado.
+    const visibles = get('SELECT COUNT(*) AS n FROM entries WHERE task_id = ? AND deleted = 0', from.id).n;
     let moved;
     if (dry) {
-      moved = get('SELECT COUNT(*) AS n FROM entries WHERE task_id = ?', from.id).n;
+      moved = visibles;
     } else {
       db.exec('BEGIN');
       try {
-        moved = Number(run('UPDATE entries SET task_id = ? WHERE task_id = ?', into.id, from.id).changes);
+        run('UPDATE entries SET task_id = ? WHERE task_id = ?', into.id, from.id);
+        moved = visibles;
         run('UPDATE tasks SET archived = 1 WHERE id = ?', from.id);
         db.exec('COMMIT');
       } catch (e) {
