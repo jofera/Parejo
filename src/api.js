@@ -1,5 +1,5 @@
 import { bounds, dayStr, noonOf } from './time.js';
-import { BALANCED, isBalanced, weeklyMessage } from './stats.js';
+import { BALANCED, isBalanced, splitPercent, weeklyMessage } from './stats.js';
 
 const MIN = 60_000;
 const MAX_MINUTES = 12 * 60;
@@ -184,10 +184,8 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
       const b = bounds(kind, 0, t);
       const totals = totalsBetween(b.from, b.to);
       const total = us.reduce((s, u) => s + totals[u.id], 0);
-      const people = us.map((u) => {
-        const minutes = Math.round(totals[u.id] / MIN);
-        return { id: u.id, name: u.name, minutes, percent: total ? Math.round((totals[u.id] / total) * 100) : 0 };
-      });
+      const pct = splitPercent(totals[us[0].id], totals[us[1].id]);
+      const people = us.map((u, i) => ({ id: u.id, name: u.name, minutes: Math.round(totals[u.id] / MIN), percent: pct[i] }));
       const [a, b2] = us;
       const balanced = isBalanced(totals[a.id], totals[b2.id]);
       return {
