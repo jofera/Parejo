@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { createServer } from '../src/app.js';
 import { bounds, dayStr, noonOf } from '../src/time.js';
-import { weeklyMessage } from '../src/stats.js';
+import { splitPercent, weeklyMessage } from '../src/stats.js';
 
 process.env.TZ = 'Europe/Madrid';
 
@@ -599,4 +599,25 @@ test('fusionar: una tarea ya oculta no se fusiona, ni como origen ni como destin
 test('una URL con escape roto da 400, no 500', async () => {
   const res = await fetch(base + '/%E0%A4%A');
   assert.equal(res.status, 400);
+});
+
+test('/api/ha: los porcentajes suman 100 aunque caigan en .5 (75 y 45 min)', async () => {
+  const db = openDb(':memory:', { users: 'Ana,Luis' });
+  const t0 = new Date(2026, 10, 11, 12, 0, 0).getTime();
+  const srv = createServer({ db, publicDir: new URL('../public', import.meta.url).pathname, now: () => t0 });
+  await new Promise((r) => srv.listen(0, r));
+  try {
+    const url = `http://127.0.0.1:${srv.address().port}`;
+    const post = (user, minutes) => fetch(`${url}/api/entries/quick`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-user': String(user) },
+      body: JSON.stringify({ task: 1, minutes }),
+    });
+    assert.equal((await post(1, 75)).status, 200);
+    assert.equal((await post(2, 45)).status, 200);
+    const data = await (await fetch(`${url}/api/ha`)).json();
+    assert.deepEqual(data.week.people.map((p) => p.minutes), [75, 45]);
+    assert.deepEqual(data.week.people.map((p) => p.percent), [63, 37]);
+    assert.equal(data.week.people[0].percent + data.week.people[1].percent, 100);
+  } finally { srv.close(); }
+  assert.deepEqual(splitPercent(0, 0), [0, 0]);
 });
