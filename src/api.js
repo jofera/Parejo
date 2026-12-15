@@ -193,9 +193,8 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
       return {
         total_minutes: Math.round(total / MIN),
         people,
-        diff_minutes: people[0].minutes - people[1].minutes, // positivo: la primera persona va por delante
+        diff_minutes: people[0].minutes - people[1].minutes, // positivo: la primera persona ha dedicado más minutos
         balanced,
-        leader: !total || balanced ? null : totals[a.id] > totals[b2.id] ? a.name : b2.name,
         message: weeklyMessage(us, totals),
       };
     };
@@ -243,7 +242,6 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     me(req);
     const p = period(q);
     const [a, b] = users();
-    const led = { [a.id]: 0, [b.id]: 0 };
     let balanced = 0;
     let counted = 0;
     for (let i = 1; i <= 12; i++) {
@@ -252,13 +250,12 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
       if (t[a.id] + t[b.id] === 0) continue;
       counted++;
       if (isBalanced(t[a.id], t[b.id])) balanced++;
-      else led[t[a.id] > t[b.id] ? a.id : b.id]++;
     }
     return {
       ...p,
       totals: totalsBetween(p.from, p.to),
       byTask: byTask(p.from, p.to),
-      weeks: { counted, balanced, led },
+      weeks: { counted, balanced },
     };
   });
 

@@ -163,7 +163,7 @@ nav button[aria-current="page"] .halo { background: var(--accent-soft); }
 .stat:first-of-type { border-top: 0; }
 
 /* Reparto → Por tarea */
-.ministats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.ministats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .mini { background: var(--card); border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 12px 8px; text-align: center; min-width: 0; }
 .mini .mv { font-size: 1.3rem; font-weight: 750; font-variant-numeric: tabular-nums; }
 .mini .ml { font-size: .66rem; font-weight: 650; color: var(--muted); line-height: 1.2; margin-top: 3px; text-transform: uppercase; letter-spacing: .04em; }

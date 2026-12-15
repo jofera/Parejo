@@ -138,6 +138,7 @@ test('endpoint para Home Assistant: público, solo lectura y con minutos por per
   assert.equal(data.week.people[0].percent + data.week.people[1].percent, 100);
   assert.equal(data.week.diff_minutes, data.week.people[0].minutes - data.week.people[1].minutes);
   assert.equal(typeof data.week.balanced, 'boolean');
+  assert.ok(!('leader' in data.week), 'el reparto no señala a nadie «en cabeza»');
   assert.match(data.week.message, /Ana|Luis/);
   assert.ok(Array.isArray(data.tasks) && data.tasks[0].id);
   assert.ok(Array.isArray(data.active));
@@ -150,6 +151,7 @@ test('ranking e histórico', async () => {
   assert.equal(rank.totals[1], 60 * 60000);
   assert.ok(rank.totals[2] > rank.totals[1]);
   assert.equal(rank.weeks.counted, 0);
+  assert.deepEqual(Object.keys(rank.weeks).sort(), ['balanced', 'counted']);
   const { data: hist } = await call('GET', '/api/history?kind=week&n=4', 1);
   assert.equal(hist.periods.length, 4);
 });
@@ -592,4 +594,9 @@ test('fusionar: una tarea ya oculta no se fusiona, ni como origen ni como destin
   assert.match(again.data.error ?? again.data.message ?? JSON.stringify(again.data), /ya está oculta/);
   const c = await newTask('Oculta C');
   assert.equal((await call('POST', `/api/tasks/${c}/merge`, 1, { into: a })).status, 400);
+});
+
+test('una URL con escape roto da 400, no 500', async () => {
+  const res = await fetch(base + '/%E0%A4%A');
+  assert.equal(res.status, 400);
 });

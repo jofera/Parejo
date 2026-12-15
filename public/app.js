@@ -817,9 +817,7 @@ async function rankingView() {
   const weeks = w.counted
     ? h('section', { class: 'ministats' },
         h('div', { class: 'mini' }, h('div', { class: 'mv' }, String(w.balanced)), h('div', { class: 'ml' }, 'Semanas equilibradas')),
-        ...S.users.map((u) => h('div', { class: 'mini' },
-          h('div', { class: 'mv' }, String(w.led[u.id] || 0)),
-          h('div', { class: 'ml' }, `Con más de ${u.name}`))))
+        h('div', { class: 'mini' }, h('div', { class: 'mv' }, String(w.counted - w.balanced)), h('div', { class: 'ml' }, 'Semanas con diferencia')))
     : null;
 
   // Se suma por grupo (p. ej. «Colada»), con el detalle de sus subtareas debajo.
