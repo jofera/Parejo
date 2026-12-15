@@ -630,14 +630,13 @@ function editSheet(e) {
 /* ---------- vistas ---------- */
 function homeView() {
   const me = user(S.me);
-  const done = todayDone();
   const totals = todayTotals();
 
   const nodes = [
     h('div', { class: 'top' }, h('h1', null, `Hola, ${me.name}`), h('span', { class: 'sub' }, new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' }).format(Date.now()))),
   ];
 
-  // El reparto del día; el de la semana está en Historial.
+  // El reparto del día; el de la semana y el detalle de lo apuntado están en Historial.
   nodes.push(h('section', { class: 'card' },
     h('h2', null, 'Reparto de hoy'),
     splitBar(totals), whoLine(totals), h('div', { class: 'verdict' }, verdict(totals))));
@@ -648,10 +647,6 @@ function homeView() {
       isGroup(t)
         ? h('button', { class: 'tile', onclick: () => groupSheet(t) }, h('span', { class: 'em' }, t.emoji), t.name, h('small', { class: 'grp' }, `${liveChildren(t).length} partes ▸`))
         : h('button', { class: 'tile', onclick: () => taskSheet(t) }, h('span', { class: 'em' }, t.emoji), t.name)))));
-
-  nodes.push(h('section', { class: 'card' },
-    h('h2', null, 'Apuntado hoy'),
-    done.length ? done.map((e) => entryRow(e)) : h('p', { class: 'empty-note' }, 'Aún no hay nada apuntado hoy.')));
 
   return h('div', { class: 'view' }, nodes);
 }
