@@ -235,4 +235,10 @@ details.more[open] > summary::before { content: '－ '; }
 .row .mv { width: 40px; height: 44px; display: grid; place-items: center; color: var(--accent); font-size: .95rem; border-radius: 10px; }
 .row .mv[disabled] { color: var(--line); }
 .link.sortlink { padding: 12px 0 2px; font-size: .9rem; }
+/* Buscador de tareas */
+.search { position: relative; display: flex; align-items: center; margin-bottom: 4px; }
+.search input { padding-right: 46px; -webkit-appearance: none; appearance: none; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search .clear { position: absolute; right: 4px; width: 40px; height: 40px; display: grid; place-items: center; color: var(--muted); font-size: 1rem; border-radius: 50%; }
+.search .clear[hidden] { display: none; }
 .card .row.group:first-child { border-top: 0; }
