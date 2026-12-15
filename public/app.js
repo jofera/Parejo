@@ -366,6 +366,11 @@ function whoLine(totals) {
   return h('div', { class: 'who' }, cell(S.users[0]), cell(S.users[1]));
 }
 
+// «Ana 0 min · Luis 35 min» se lee mal: al que no tiene minutos en esa tarea no se le nombra.
+function whoDur(totals) {
+  return S.users.filter((u) => (totals[u.id] || 0) > 0).map((u) => `${u.name} ${fmtDur(totals[u.id])}`).join(' · ');
+}
+
 function verdict(totals) {
   const mine = totals[S.me] || 0, theirs = totals[other().id] || 0, tot = mine + theirs;
   if (!tot) return 'Todavía no hay nada apuntado hoy';
@@ -742,7 +747,7 @@ function taskSummary(entries) {
   return [...groups.values()].sort((x, y) => y.sum - x.sum).map((g) => {
     const t = task(g.key);
     const isOpen = S.histTask === `${S.histOpen}:${g.key}`;
-    const who = S.users.map((u) => `${u.name} ${fmtDur(g.totals[u.id] || 0)}`).join(' · ');
+    const who = whoDur(g.totals);
     return h('div', { class: 'task-line' },
       h('button', { class: 'period', 'aria-expanded': String(isOpen), onclick: () => { S.histTask = isOpen ? null : `${S.histOpen}:${g.key}`; render(); } },
         h('div', { class: 'head' }, h('b', null, `${t.emoji} ${t.name}`), h('span', null, who)),
@@ -791,11 +796,11 @@ async function rankingView() {
         byTask.map((g) => {
           const t = task(g.key);
           return h('div', { class: 'task-line' },
-            h('div', { class: 'head' }, h('b', null, `${t.emoji} ${t.name}`), h('span', null, `${a.name} ${fmtDur(g.totals[a.id] || 0)} · ${b.name} ${fmtDur(g.totals[b.id] || 0)}`)),
+            h('div', { class: 'head' }, h('b', null, `${t.emoji} ${t.name}`), h('span', null, whoDur(g.totals))),
             splitBar(g.totals),
             isGroup(t) && g.parts.sort((x, y) => y.sum - x.sum).map((p) =>
               h('div', { class: 'sub-line' }, h('span', null, p.task_id === g.key ? 'Otros' : task(p.task_id).name),
-                h('span', null, `${a.name} ${fmtDur(p.totals[a.id] || 0)} · ${b.name} ${fmtDur(p.totals[b.id] || 0)}`))));
+                h('span', null, whoDur(p.totals)))));
         }))
     : null;
 
