@@ -249,6 +249,19 @@ function todayTotals() {
   return totals;
 }
 
+// Lo que aún no ha salido del móvil y cae dentro de un periodo (el `from`/`to` de /api/history).
+// `known` son los registros ya descargados de ese periodo: con ellos se descarta el apunte que está
+// a la vez en la cola y en el servidor, igual que hace todayDone().
+function pendingIn(period, known = null) {
+  const ya = new Set((known || []).map(entryKey));
+  return pendingEntries().filter((p) => p.start >= period.from && p.start < period.to && !ya.has(entryKey(p)));
+}
+function periodTotals(period, known = null) {
+  const totals = { ...period.totals };
+  for (const p of pendingIn(period, known)) totals[p.user_id] = (totals[p.user_id] || 0) + (p.end - p.start);
+  return totals;
+}
+
 let flushing = false;
 async function flush() {
   if (flushing || !S.me) return false;
@@ -673,14 +686,18 @@ async function historyView() {
       h('button', { 'aria-pressed': String(S.histKind === k), onclick: () => { S.histKind = k; S.histOpen = null; S.histTask = null; render(); } }, label)));
 
   const rows = periods.map((p, i) => {
-    const tot = S.users.reduce((s, u) => s + (p.totals[u.id] || 0), 0);
     const isOpen = p.from === S.histOpen;
+    // Lo que está en la cola del móvil también cuenta aquí: si no, la cabecera del día diría menos
+    // minutos que el reparto de Inicio para ese mismo día. Con el periodo abierto, `detail` permite
+    // descontar el apunte que está a la vez en cola y servidor.
+    const totals = periodTotals(p, isOpen ? detail : null);
+    const tot = S.users.reduce((s, u) => s + (totals[u.id] || 0), 0);
     return h('div', null,
       h('button', { class: 'period', 'aria-expanded': String(isOpen), onclick: () => { S.histOpen = isOpen ? null : p.from; S.histTask = null; render(); } },
         h('div', { class: 'head' }, h('b', null, periodLabel(S.histKind, p, i)), h('span', null, tot ? fmtDur(tot) : 'sin datos')),
-        splitBar(p.totals),
-        tot ? whoLine(p.totals) : null),
-      isOpen && h('div', { class: 'period-detail' }, S.histKind === 'day' ? dayEntries(p, detail) : taskSummary(detail)));
+        splitBar(totals),
+        tot ? whoLine(totals) : null),
+      isOpen && h('div', { class: 'period-detail' }, S.histKind === 'day' ? dayEntries(p, detail) : taskSummary([...detail, ...pendingIn(p, detail)])));
   });
 
   return h('div', { class: 'view' },
@@ -704,10 +721,8 @@ function entryGroups(entries) {
 // Lo apuntado en un día, en orden, con lo que aún no ha salido del móvil incluido: si no, un apunte
 // hecho sin conexión no aparecería en ningún sitio desde que Inicio dejó de listarlos.
 function dayEntries(period, entries) {
-  const ya = new Set(entries.map(entryKey));
-  const pendientes = pendingEntries().filter((p) => p.start >= period.from && p.start < period.to && !ya.has(entryKey(p)));
   // Por hora; lo apuntado de otro día cae a mediodía, así que ahí desempata el orden en que se apuntó.
-  const todos = [...entries, ...pendientes].sort((a, b) => a.start - b.start || a.id - b.id);
+  const todos = [...entries, ...pendingIn(period, entries)].sort((a, b) => a.start - b.start || a.id - b.id);
   if (!todos.length) return h('p', { class: 'empty-note' }, 'Nada apuntado este día.');
   return h('div', null, todos.map((e) => entryRow(e)));
 }
