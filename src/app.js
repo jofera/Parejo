@@ -73,7 +73,9 @@ export function createServer({ db, publicDir, now, push }) {
         return send(200, out);
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, { error: 'Método no permitido' });
-      const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\/+/, '');
+      let path0;
+      try { path0 = decodeURIComponent(url.pathname); } catch { return send(400, { error: 'URL no válida' }); }
+      const rel = url.pathname === '/' ? 'index.html' : path0.replace(/^\/+/, '');
       const file = path.resolve(root, rel);
       if (file !== root && !file.startsWith(root + path.sep)) return send(403, { error: 'Prohibido' });
       try {
