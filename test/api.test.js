@@ -497,3 +497,81 @@ test('bounds(): bordes de mes y de año, cambio de hora y periodo desconocido', 
   assert.equal(dayStr(new Date(2026, 2, 29, 23, 30).getTime()), '2026-03-29');
   assert.equal(new Date(noonOf('2026-03-29')).getHours(), 12);
 });
+
+/* ---------- fusionar tareas ---------- */
+const newTask = async (name) => (await call('POST', '/api/tasks', 1, { name, emoji: '🧪', default_min: 10 })).data.id;
+const quick = async (user, task, minutes) => (await call('POST', '/api/entries/quick', user, { task, minutes })).data.entry;
+const entriesOf = async (task) => (await call('GET', '/api/entries?from=1&limit=20000', 1)).data.entries.filter((e) => e.task_id === task);
+const taskOf = async (id) => (await call('GET', '/api/bootstrap', 1)).data.tasks.find((t) => t.id === id);
+const mins = (row) => Object.values(row.totals).reduce((a, b) => a + b, 0) / 60000;
+
+test('fusionar: los registros pasan a la tarea destino y la origen se oculta', async () => {
+  const a = await newTask('Fusion A');
+  const b = await newTask('Fusion B');
+  const ea = [await quick(1, a, 30), await quick(2, a, 20), await quick(1, a, 10)];
+  const eb = [await quick(2, b, 15)];
+
+  const r = await call('POST', `/api/tasks/${a}/merge`, 1, { into: b });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ok, true);
+  assert.equal(r.data.moved, 3);
+  assert.equal(r.data.dry_run, false);
+  assert.equal(r.data.from.id, a);
+  assert.equal(r.data.into.id, b);
+
+  assert.equal((await taskOf(a)).archived, true);
+  const tb = await taskOf(b);
+  assert.equal(tb.name, 'Fusion B');
+  assert.equal(tb.archived, false);
+
+  assert.equal((await entriesOf(a)).length, 0);
+  const ids = (await entriesOf(b)).map((e) => e.id).sort();
+  assert.deepEqual(ids, [...ea, ...eb].map((e) => e.id).sort());
+
+  const { data: s } = await call('GET', '/api/summary?period=all', 1);
+  assert.equal(s.byTask.some((x) => x.task_id === a), false);
+  assert.equal(mins(s.byTask.find((x) => x.task_id === b)), 75);
+});
+
+test('fusionar con dryRun cuenta los registros sin cambiar nada', async () => {
+  const a = await newTask('Seco A');
+  const b = await newTask('Seco B');
+  await quick(1, a, 5); await quick(2, a, 5);
+  const r = await call('POST', `/api/tasks/${a}/merge`, 1, { into: b, dryRun: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.moved, 2);
+  assert.equal(r.data.dry_run, true);
+  assert.equal((await entriesOf(a)).length, 2);
+  assert.equal((await entriesOf(b)).length, 0);
+  assert.equal((await taskOf(a)).archived, false);
+});
+
+test('fusionar: validaciones', async () => {
+  const a = await newTask('Val A');
+  const b = await newTask('Val B');
+  const grupo = await newTask('Val grupo');
+  await call('POST', '/api/tasks', 1, { name: 'Val hija', emoji: '🧪', default_min: 5, parent: grupo });
+  const merge = (id, body, user = 1) => call('POST', `/api/tasks/${id}/merge`, user, body);
+
+  assert.equal((await merge(a, { into: a })).status, 400);
+  assert.equal((await merge(a, { into: 999999 })).status, 400);
+  assert.equal((await merge(999999, { into: b })).status, 400);
+  assert.equal((await merge(a, {})).status, 400);
+  assert.equal((await merge(a, { into: '' })).status, 400);
+  assert.equal((await merge(a, { into: 'x' })).status, 400);
+  assert.equal((await merge(grupo, { into: b })).status, 400);
+  assert.equal((await merge(a, { into: grupo })).status, 400);
+  assert.equal((await merge(a, { into: b }, null)).status, 400, 'sin x-user');
+  assert.equal((await taskOf(a)).archived, false, 'ninguna validación escribe nada');
+});
+
+test('fusionar: una tarea ya oculta no se fusiona, ni como origen ni como destino', async () => {
+  const a = await newTask('Oculta A');
+  const b = await newTask('Oculta B');
+  assert.equal((await call('POST', `/api/tasks/${a}/merge`, 1, { into: b })).status, 200);
+  const again = await call('POST', `/api/tasks/${a}/merge`, 1, { into: b });
+  assert.equal(again.status, 400);
+  assert.match(again.data.error ?? again.data.message ?? JSON.stringify(again.data), /ya está oculta/);
+  const c = await newTask('Oculta C');
+  assert.equal((await call('POST', `/api/tasks/${c}/merge`, 1, { into: a })).status, 400);
+});

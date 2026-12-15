@@ -887,8 +887,58 @@ function taskEditSheet(t, presetParent = null, from = null) {
         err,
         h('button', { class: 'btn', onclick: () => save() }, 'Guardar'),
         t && !hasKids && h('button', { class: 'btn ghost', onclick: () => { close(); taskEditSheet(null, t.parent_id, t); } }, 'Duplicar'),
+        t && !hasKids && !t.archived && h('button', { class: 'btn ghost', onclick: () => { close(); taskMergeSheet(t); } }, 'Fusionar con…'),
         t && h('button', { class: 'btn danger', onclick: () => save({ archived: !t.archived }) },
           t.archived ? 'Volver a mostrar' : hasKids ? `Ocultar el grupo y sus ${liveChildren(t).length} subtareas` : 'Ocultar tarea')),
+    ];
+  });
+}
+
+// Fusiona `t` con otra tarea: sus registros pasan a la elegida y `t` se oculta. Nada se borra.
+function taskMergeSheet(t) {
+  sheet((close) => {
+    const err = h('p', { class: 'err' });
+    const targets = S.tasks.filter((x) => !x.archived && !isGroup(x) && x.id !== t.id);
+    const cancel = h('button', { class: 'btn ghost', onclick: () => close() }, 'Cancelar');
+    if (!targets.length) {
+      return [h('h2', null, 'Fusionar tarea'), h('p', { class: 'hint' }, 'No hay otra tarea con la que fusionarla.'), cancel];
+    }
+    const sel = h('select', { 'aria-label': 'Fusionar con' },
+      targets.map((x) => h('option', { value: x.id }, `${x.emoji} ${x.name}`)));
+    const info = h('p', { class: 'hint' });
+    const go = h('button', { class: 'btn' }, 'Fusionar');
+    let moved = null;
+    let confirm = false;
+    const nReg = (n) => `${n} ${n === 1 ? 'registro' : 'registros'}`;
+    const target = () => targets.find((x) => x.id === Number(sel.value));
+    const refresh = async () => {
+      confirm = false; moved = null; err.textContent = '';
+      go.textContent = 'Fusionar'; go.disabled = true;
+      info.textContent = 'Contando registros…';
+      const want = sel.value;
+      try {
+        const r = await api(`/api/tasks/${t.id}/merge`, { method: 'POST', body: { into: Number(want), dryRun: true } });
+        if (sel.value !== want) return; // se ha elegido otra mientras tanto
+        moved = r.moved;
+        info.textContent = `«${t.name}» dejará de aparecer en la lista y sus ${nReg(moved)} pasarán a «${target().name}». No se borra nada.`;
+        go.disabled = false;
+      } catch (x) { if (sel.value === want) { info.textContent = ''; err.textContent = x.message; } }
+    };
+    sel.onchange = refresh;
+    go.onclick = async () => {
+      if (moved === null) return;
+      if (!confirm) { confirm = true; go.textContent = `¿Seguro? Se mueven ${nReg(moved)}`; return; }
+      try {
+        const r = await api(`/api/tasks/${t.id}/merge`, { method: 'POST', body: { into: Number(sel.value) } });
+        close(); S.order = null; await reload();
+        toast(`«${r.from.name}» fusionada con «${r.into.name}»: ${nReg(r.moved)} ${r.moved === 1 ? 'movido' : 'movidos'}`);
+      } catch (x) { err.textContent = x.message; }
+    };
+    refresh();
+    return [
+      h('h2', null, 'Fusionar tarea'),
+      h('div', { class: 'form', style: 'margin-top:12px' },
+        h('label', null, 'Fusionar con', sel), info, err, go, cancel),
     ];
   });
 }
