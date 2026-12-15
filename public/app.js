@@ -35,7 +35,7 @@ const S = {
   me: Number(store.get('me')) || null,
   tab: 'home',
   users: [], tasks: [], notes: {}, active: [], settings: {}, week: null, today: [], order: null,
-  skew: 0, histKind: 'week', histOpen: null, histTask: null, rankPeriod: 'week', renderToken: 0,
+  skew: 0, histKind: 'week', histOpen: null, histTask: null, rankPeriod: 'week', rankOpen: new Set(), renderToken: 0,
   offline: false, snapAt: null, update: false,
   // Ajustes: la sección abierta (null = portada) y qué grupos están desplegados en Tareas.
   morePage: null, openGroups: new Set(), openArchived: false, sortMode: false, taskQuery: '',
@@ -793,7 +793,7 @@ async function rankingView() {
 
   const seg = h('div', { class: 'seg-ctl', role: 'group', 'aria-label': 'Periodo' },
     [['week', 'Semana'], ['month', 'Mes'], ['year', 'Año'], ['all', 'Total']].map(([k, label]) =>
-      h('button', { 'aria-pressed': String(S.rankPeriod === k), onclick: () => { S.rankPeriod = k; render(); } }, label)));
+      h('button', { 'aria-pressed': String(S.rankPeriod === k), onclick: () => { S.rankPeriod = k; S.rankOpen.clear(); render(); } }, label)));
 
   const podium = h('section', { class: 'card' },
     tot
@@ -825,12 +825,27 @@ async function rankingView() {
         h('h2', null, 'Por tarea'),
         byTask.map((g) => {
           const t = task(g.key);
-          return h('div', { class: 'task-line' },
-            h('div', { class: 'head' }, h('b', null, `${t.emoji} ${t.name}`), h('span', null, whoDur(g.totals))),
-            splitBar(g.totals),
-            isGroup(t) && g.parts.sort((x, y) => y.sum - x.sum).map((p) =>
-              h('div', { class: 'sub-line' }, h('span', null, p.task_id === g.key ? 'Otros' : task(p.task_id).name),
-                h('span', null, whoDur(p.totals)))));
+          // Las subtareas van plegadas: se abren al tocar la fila y pueden estar varias abiertas a la vez.
+          // «Otros» (apuntes directos al grupo) solo se pinta si tiene minutos.
+          const partes = g.parts.sort((x, y) => y.sum - x.sum).filter((p) => p.sum > 0);
+          const plegable = partes.length > 1 || (partes.length === 1 && partes[0].task_id !== g.key);
+          const abierto = plegable && S.rankOpen.has(String(g.key));
+          const cabeza = h('div', { class: 'head' },
+            h('b', null, `${t.emoji} ${t.name}`),
+            h('span', null, whoDur(g.totals), plegable && h('i', { class: 'chev', 'aria-hidden': 'true' }, abierto ? '▾' : '▸')));
+          const cuerpo = abierto && partes.map((p) =>
+            h('div', { class: 'sub-line' },
+              h('span', null, p.task_id === g.key ? 'Otros' : task(p.task_id).name),
+              h('span', null, whoDur(p.totals))));
+          if (!plegable) return h('div', { class: 'task-line' }, cabeza, splitBar(g.totals));
+          return h('button', {
+            class: 'task-line foldable', 'aria-expanded': String(abierto),
+            onclick: () => {
+              const k = String(g.key);
+              if (S.rankOpen.has(k)) S.rankOpen.delete(k); else S.rankOpen.add(k);
+              render();
+            },
+          }, cabeza, splitBar(g.totals), cuerpo && h('div', { class: 'sub-lines' }, cuerpo));
         }))
     : null;
 

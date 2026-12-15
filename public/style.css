@@ -140,6 +140,12 @@ nav button[aria-current="page"] .ic { filter: none; opacity: 1; }
 .task-line .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-weight: 600; font-size: .95rem; }
 .task-line .head span { color: var(--muted); font-weight: 500; font-size: .85rem; }
 .task-line .split { height: 8px; }
+/* «Por tarea»: los grupos se pliegan y la fila entera es el botón (44 px de alto mínimo). */
+.task-line.foldable { width: 100%; background: none; border: 0; border-top: 1px solid var(--line); text-align: left; font: inherit; color: inherit; min-height: 44px; align-content: start; }
+.task-line.foldable:first-of-type { border-top: 0; }
+.task-line .chev { color: var(--muted); font-style: normal; font-size: .78rem; margin-left: 6px; }
+.sub-lines { display: grid; gap: 2px; margin-top: 2px; padding-left: 12px; border-left: 2px solid var(--line); }
+.sub-lines .sub-line { padding: 3px 0; }
 
 /* Formularios */
 label { display: grid; gap: 4px; min-width: 0; font-size: .85rem; color: var(--muted); font-weight: 600; }
