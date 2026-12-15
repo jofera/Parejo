@@ -743,7 +743,23 @@ function dayEntries(period, entries) {
   // Por hora; lo apuntado de otro día cae a mediodía, así que ahí desempata el orden en que se apuntó.
   const todos = [...entries, ...pendingIn(period, entries)].sort((a, b) => a.start - b.start || a.id - b.id);
   if (!todos.length) return h('p', { class: 'empty-note' }, 'Nada apuntado este día.');
-  return h('div', null, todos.map((e) => entryRow(e)));
+  // Un bloque por persona, en el orden de S.users y sin bloque para quien no apuntó nada ese día.
+  // El subtotal del bloque es la suma de sus apuntes (cola incluida), así que cuadra con la cabecera
+  // del día (periodTotals) y con el reparto de Inicio.
+  return h('div', { class: 'day-people' }, S.users
+    .map((u) => ({ u, suyos: todos.filter((e) => e.user_id === u.id) }))
+    .filter(({ suyos }) => suyos.length)
+    .map(({ u, suyos }) => {
+      const suyo = suyos.reduce((s, e) => s + (e.end - e.start), 0);
+      return h('div', { class: 'pblock' },
+        h('div', { class: 'phead' },
+          h('span', { class: 'pname' },
+            h('span', { class: 'dot', style: `background:${u.color}` }),
+            u.id === S.me ? `${u.name} (tú)` : u.name),
+          h('small', null, fmtDur(suyo))),
+        // Dentro del bloque el nombre sobra: ya lo dice la cabecera.
+        suyos.map((e) => entryRow(e, { showUser: false })));
+    }));
 }
 
 function taskSummary(entries) {
