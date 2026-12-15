@@ -852,36 +852,28 @@ function tasksSettingsView() {
   const query = () => S.taskQuery.trim();
   const searching = () => !S.sortMode && !!query();
 
-  const movers = (t, list) => {
-    const i = list.findIndex((x) => x.id === t.id);
-    const go = async (dir) => {
-      try { await api(`/api/tasks/${t.id}/move`, { method: 'POST', body: { dir } }); S.order = null; await reload(); } catch (e) { fail(e); }
-    };
-    return h('span', { class: 'movers' },
-      h('button', { class: 'mv', disabled: i <= 0, 'aria-label': `Subir ${t.name}`, onclick: () => go('up') }, '▲'),
-      h('button', { class: 'mv', disabled: i >= list.length - 1, 'aria-label': `Bajar ${t.name}`, onclick: () => go('down') }, '▼'));
-  };
-
   const nSub = (n) => `${n} ${n === 1 ? 'subtarea' : 'subtareas'}`;
+  const grab = (t) => h('button', { class: 'grab', 'aria-label': `Mover ${t.name}` });
 
-  const taskRow = (t, list) => h('div', { class: `row${t.parent_id ? ' child' : ''}` },
+  const taskRow = (t, sortable = false) => h('div', { class: `row${t.parent_id ? ' child' : ''}`, 'data-id': t.id },
     h('button', { class: 'grow', onclick: () => taskEditSheet(t) },
       h('span', { class: 'em' }, t.emoji),
       h('span', { class: 'main' }, h('b', null, t.name),
         h('span', null, isGroup(t) ? nSub(kidsOf(t.id).length) : `Habitual: ${t.default_min} min`)),
       S.sortMode ? null : h('span', { class: 'edit' }, '✎')),
-    S.sortMode && movers(t, list));
+    sortable && grab(t));
 
+  // Las subtareas van en su propio contenedor: así el arrastre funciona dentro del grupo
+  // y no se mezcla con la lista de tareas sueltas y grupos.
   const groupBlock = (g, open, kids, total = kids.length) => [
-    h('div', { class: `row group${open ? ' open' : ''}`, 'aria-expanded': open ? 'true' : 'false' },
+    h('div', { class: `row group${open ? ' open' : ''}`, 'data-id': g.id, 'aria-expanded': open ? 'true' : 'false' },
       h('button', { class: 'grow', onclick: () => { if (open) S.openGroups.delete(g.id); else S.openGroups.add(g.id); render(); } },
         h('span', { class: 'em' }, g.emoji),
         h('span', { class: 'main' }, h('b', null, g.name),
           h('span', null, kids.length === total ? nSub(total) : `${kids.length} de ${total}`)),
         h('span', { class: 'chev' }, open ? '▾' : '▸')),
-      S.sortMode ? movers(g, roots) : h('button', { class: 'edit', 'aria-label': `Editar ${g.name}`, onclick: () => taskEditSheet(g) }, '✎')),
-    open && kids.map((c) => taskRow(c, kids)),
-    // Al buscar, el grupo se abre solo para enseñar lo que coincide: ahí no se ofrece añadir.
+      S.sortMode ? grab(g) : h('button', { class: 'edit', 'aria-label': `Editar ${g.name}`, onclick: () => taskEditSheet(g) }, '✎')),
+    open && h('div', { class: 'kids', 'data-sibs': '', 'data-parent': g.id }, kids.map((c) => taskRow(c, S.sortMode))),
     open && !searching() && h('button', { class: 'link left subadd', onclick: () => taskEditSheet(null, g.id) }, '+ Añadir subtarea'),
   ];
 
@@ -890,7 +882,7 @@ function tasksSettingsView() {
     const hit = (t) => !q || norm(t.name).includes(q);
     const out = [];
     for (const t of roots) {
-      if (!isGroup(t)) { if (hit(t)) out.push(taskRow(t, roots)); continue; }
+      if (!isGroup(t)) { if (hit(t)) out.push(taskRow(t, S.sortMode)); continue; }
       const kids = kidsOf(t.id);
       const matching = q ? kids.filter(hit) : kids;
       if (q && !hit(t) && !matching.length) continue;
@@ -900,7 +892,7 @@ function tasksSettingsView() {
     return out;
   };
 
-  const list = h('div', { class: 'tasklist' }, rows());
+  const list = h('div', { class: 'tasklist', 'data-sibs': '', 'data-parent': '' }, rows());
 
   const clear = h('button', { class: 'clear', 'aria-label': 'Borrar la búsqueda', onclick: () => { S.taskQuery = ''; render(); } }, '✕');
   clear.hidden = !S.taskQuery;
@@ -915,27 +907,87 @@ function tasksSettingsView() {
       } }),
     clear);
 
-  // Ocultas y ordenar no tienen sentido mientras se busca.
+  // Ocultas no tiene sentido mientras se busca.
   const extra = h('div', null,
     archived.length === 0 ? null : h('button', { class: `row group${S.openArchived ? ' open' : ''}`, 'aria-expanded': S.openArchived ? 'true' : 'false',
       onclick: () => { S.openArchived = !S.openArchived; render(); } },
       h('span', { class: 'em' }, '🗄️'),
       h('span', { class: 'main' }, h('b', null, 'Ocultas'), h('span', null, `${archived.length} ${archived.length === 1 ? 'tarea' : 'tareas'}`)),
       h('span', { class: 'chev' }, S.openArchived ? '▾' : '▸')),
-    S.openArchived && archived.map((t) => taskRow(t, archived)),
-    h('button', { class: 'link left sortlink', onclick: () => { S.sortMode = !S.sortMode; S.taskQuery = ''; render(); } },
-      S.sortMode ? '✓ Listo' : '↕ Ordenar'));
+    S.openArchived && archived.map((t) => taskRow(t)));
   extra.hidden = searching();
 
-  return h('div', { class: 'view' },
-    backBar('Tareas', h('button', { class: 'right', onclick: () => taskEditSheet(null) }, '+ Nueva')),
+  const tools = h('div', { class: 'tools' },
+    h('button', { class: 'icon', 'aria-pressed': S.sortMode ? 'true' : 'false',
+      'aria-label': S.sortMode ? 'Terminar de ordenar' : 'Ordenar las tareas',
+      onclick: () => { S.sortMode = !S.sortMode; S.taskQuery = ''; render(); } },
+      S.sortMode ? '✓' : '↕'),
+    h('button', { class: 'newlink', onclick: () => taskEditSheet(null) }, '+ Nueva'));
+
+  const view = h('div', { class: 'view' },
+    backBar('Tareas', tools),
     h('section', { class: 'card' },
       S.sortMode ? null : search,
       list,
       extra),
     h('p', { class: 'hint' }, S.sortMode
-      ? 'Coloca cada tarea entre sus hermanas. Los grupos se ordenan aparte de sus subtareas.'
+      ? 'Arrastra desde las tres rayas para colocar cada tarea donde quieras. Los grupos se ordenan aparte de sus subtareas.'
       : 'Los grupos no se apuntan: se apunta en cada subtarea.'));
+
+  if (S.sortMode) {
+    const drop = async (parent, ids) => {
+      try { await api('/api/tasks/reorder', { method: 'POST', body: { parent, ids } }); S.order = null; } catch (e) { fail(e); }
+      await reload();
+    };
+    for (const box of view.querySelectorAll('[data-sibs]')) {
+      sortable(box, box.dataset.parent === '' ? null : Number(box.dataset.parent), drop);
+    }
+  }
+  return view;
+}
+
+// Arrastrar para reordenar. HTML5 no tiene drag&drop en pantalla táctil, así que va a mano con
+// pointer events: el asa levanta la fila, esta sigue al dedo y las demás se apartan al cruzarse.
+function sortable(box, parent, onDrop) {
+  const rowsIn = () => [...box.querySelectorAll(':scope > .row')];
+  box.addEventListener('pointerdown', (ev) => {
+    const handle = ev.target.closest && ev.target.closest('.grab');
+    if (!handle) return;
+    const row = handle.closest('.row');
+    // Cada contenedor sólo atiende sus propias filas: si no, el de fuera también las cogería.
+    if (!row || row.parentElement !== box) return;
+    let startY = ev.clientY, moved = false;
+    ev.preventDefault();
+    row.classList.add('dragging');
+    try { handle.setPointerCapture(ev.pointerId); } catch { /* sin captura seguimos igual */ }
+
+    const move = (e) => {
+      const dy = e.clientY - startY;
+      if (Math.abs(dy) > 4) moved = true;
+      row.style.transform = `translateY(${dy}px)`;
+      // ¿delante de qué fila ha quedado el centro de la que arrastramos?
+      const rows = rowsIn();
+      const mid = row.getBoundingClientRect().top + row.offsetHeight / 2;
+      const before = rows.find((r) => r !== row && r.getBoundingClientRect().top + r.offsetHeight / 2 > mid);
+      if (rows.indexOf(before) === rows.indexOf(row) + 1) return; // ya está en ese hueco
+      // Se mueve de verdad en el DOM y se corrige el origen: si no, la fila daría un salto.
+      const antes = row.getBoundingClientRect().top;
+      box.insertBefore(row, before || null);
+      startY -= antes - row.getBoundingClientRect().top;
+      row.style.transform = `translateY(${e.clientY - startY}px)`;
+    };
+    const end = async () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      row.classList.remove('dragging');
+      row.style.transform = '';
+      if (moved) await onDrop(parent, rowsIn().map((r) => Number(r.dataset.id)));
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  });
 }
 
 function peopleView() {

@@ -529,21 +529,22 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     return { ok: true };
   });
 
-  // Mover una tarea arriba o abajo entre sus hermanas (mismo grupo, o entre las tareas sueltas).
-  // Se renumeran las hermanas para que el orden no dependa de que los `sort` estén separados.
-  route('POST', '/api/tasks/(\\d+)/move', (req, _q, body, m) => {
+  // Orden manual: el cliente manda la lista entera de hermanas (las tareas sueltas y los grupos, o las
+// subtareas de un grupo) en su nuevo orden. Se renumera para que no dependa de huecos en `sort`.
+  route('POST', '/api/tasks/reorder', (req, _q, body) => {
     me(req);
-    const t = taskById(m[1]);
-    const dir = body.dir === 'up' ? -1 : body.dir === 'down' ? 1 : 0;
-    if (!dir) throw bad('Dirección no válida: «up» o «down».');
-    const sibs = all(`SELECT id, sort FROM tasks WHERE archived = 0 AND ${t.parent_id ? 'parent_id = ?' : 'parent_id IS NULL'} ORDER BY sort, id`,
-      ...(t.parent_id ? [t.parent_id] : []));
-    const i = sibs.findIndex((s) => s.id === t.id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= sibs.length) throw bad('Ya está en el extremo.');
-    const [moved] = sibs.splice(i, 1);
-    sibs.splice(j, 0, moved);
-    sibs.forEach((s, k) => { if (s.sort !== k) run('UPDATE tasks SET sort = ? WHERE id = ?', k, s.id); });
+    const raw = body.parent;
+    const parent = raw === undefined || raw === null || raw === '' ? null : Number(raw);
+    if (parent !== null && !get('SELECT id FROM tasks WHERE id = ?', parent)) throw bad('Ese grupo no existe.');
+    const ids = Array.isArray(body.ids) ? body.ids.map(Number) : [];
+    const sibs = all(`SELECT id FROM tasks WHERE archived = 0 AND ${parent === null ? 'parent_id IS NULL' : 'parent_id = ?'} ORDER BY sort, id`,
+      ...(parent === null ? [] : [parent]));
+    const sent = new Set(ids);
+    // Tiene que venir la lista completa y sin repetidos: así no se puede perder ni duplicar una tarea.
+    if (ids.length !== sibs.length || sent.size !== ids.length || !sibs.every((s) => sent.has(s.id))) {
+      throw bad('La lista no coincide con las tareas de ese grupo.');
+    }
+    ids.forEach((id, i) => run('UPDATE tasks SET sort = ? WHERE id = ?', i, id));
     return { ok: true };
   });
 
