@@ -787,7 +787,7 @@ async function rankingView() {
   const w = r.weeks;
   const weeks = w.counted
     ? h('section', { class: 'card' },
-        h('h2', null, `Últimas ${w.counted} semanas`),
+        h('h2', null, w.counted === 1 ? 'Última semana' : `Últimas ${w.counted} semanas`),
         h('div', { class: 'stat' }, h('span', null, 'Semanas equilibradas'), h('b', null, String(w.balanced))),
         S.users.map((u) => h('div', { class: 'stat' }, h('span', null, `Semanas con más de ${u.name}`), h('b', null, String(w.led[u.id] || 0)))))
     : null;
