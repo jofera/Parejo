@@ -116,6 +116,13 @@ nav button[aria-current="page"] .ic { filter: none; opacity: 1; }
 .period .head span { color: var(--muted); font-size: .85rem; }
 .period .split { height: 10px; }
 .period-detail { padding: 0 0 8px; }
+/* Historial → Días: un bloque por persona con su subtotal. Reutiliza el punto de color de .who. */
+.pblock { padding: 8px 16px 4px; }
+.pblock + .pblock { border-top: 1px solid var(--line); }
+.phead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 700; font-size: .92rem; padding: 2px 0 2px; }
+.phead .pname { display: flex; align-items: flex-start; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.phead .pname .dot { margin-top: .45em; }
+.phead small { flex: none; color: var(--muted); font-weight: 600; font-size: .82rem; }
 
 /* Ranking */
 .podium { display: grid; gap: 10px; }
