@@ -228,8 +228,16 @@ function pendingEntries() {
   });
 }
 
-// Lo terminado hoy, incluido lo pendiente de enviar.
-const todayDone = () => [...pendingEntries().filter((p) => p.start >= midnight()), ...S.today.filter((e) => e.end)];
+// Lo terminado hoy, incluido lo pendiente de enviar. Un apunte que ya está en el servidor y sigue
+// además en la cola del móvil (pasa si se corta la respuesta justo después de guardarlo allí) se
+// cuenta una sola vez: si no, saldría repetido en la lista y sumaría doble en el reparto del día.
+const entryKey = (e) => `${e.user_id}|${e.task_id}|${e.start}|${e.end}`;
+function todayDone() {
+  const hechos = S.today.filter((e) => e.end);
+  const ya = new Set(hechos.map(entryKey));
+  const pendientes = pendingEntries().filter((p) => p.start >= midnight() && !ya.has(entryKey(p)));
+  return [...pendientes, ...hechos];
+}
 function todayTotals() {
   const totals = {};
   for (const e of todayDone()) totals[e.user_id] = (totals[e.user_id] || 0) + (e.end - e.start);
