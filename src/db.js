@@ -7,33 +7,40 @@ const COLORS = ['#0b8576', '#c9600a'];
 // Tareas de ejemplo, genéricas y habituales en cualquier hogar (cada hogar las adapta desde la app).
 // [emoji, nombre, minutos habituales, posición en pantalla]. Primero las tareas sueltas y luego
 // los grupos con sus subtareas (el orden de inserción solo afecta a los identificadores).
+// Ojo: el array va por orden de inserción (los identificadores ya usados en las pruebas no se
+// mueven) y quien manda en pantalla es el cuarto campo, no la posición en esta lista. Por eso las
+// tareas nuevas se añaden al final aunque su `sort` las coloque en medio.
 const DEFAULT_TASKS = [
   ['🍳', 'Cocinar', 45, 0],
   ['🧽', 'Recoger la cocina', 15, 1],
-  ['🧹', 'Pasar la aspiradora', 20, 4],
-  ['🚿', 'Limpiar el baño', 30, 5],
-  ['🗑️', 'Tirar la basura', 10, 7],
-  ['🛏️', 'Hacer la cama', 5, 8],
-  ['🧼', 'Limpieza general', 30, 6],
+  ['🧹', 'Pasar la aspiradora', 20, 5],
+  ['🚿', 'Limpiar el baño', 30, 7],
+  ['🗑️', 'Tirar la basura', 10, 10],
+  ['🛏️', 'Hacer la cama', 5, 11],
+  ['🧼', 'Limpieza a fondo', 60, 8],
+  ['🍴', 'Poner y quitar la mesa', 10, 2],
+  ['🧽', 'Fregar el suelo', 20, 6],
+  ['🛏️', 'Cambiar las sábanas', 15, 9],
+  ['🪟', 'Limpiar cristales y ventanas', 30, 12],
 ];
 // [emoji, nombre, posición en pantalla, [[emoji, nombre, minutos habituales], ...]]
 const DEFAULT_GROUPS = [
-  ['🍽️', 'Lavavajillas', 2, [
+  ['🍽️', 'Lavavajillas', 3, [
     ['📥', 'Poner el lavavajillas', 5],
     ['📤', 'Recoger el lavavajillas', 10],
   ]],
-  ['👕', 'Ropa', 3, [
+  ['👕', 'Ropa', 4, [
     ['🧺', 'Poner la lavadora', 5],
     ['🌬️', 'Tender la ropa', 10],
     ['🧦', 'Recoger la ropa tendida', 10],
     ['🗄️', 'Doblar y guardar la ropa', 20],
     ['👔', 'Planchar', 30],
   ]],
-  ['🛒', 'Compra', 9, [
+  ['🛒', 'Compra', 13, [
     ['🛍️', 'Hacer la compra', 60],
     ['📦', 'Guardar la compra', 10],
   ]],
-  ['🏡', 'Gestión del hogar', 10, [
+  ['🏡', 'Gestión del hogar', 14, [
     ['📋', 'Planificar menús', 10],
     ['🧾', 'Facturas y papeleo', 15],
     ['📞', 'Llamar a técnicos y pedir citas', 15],
