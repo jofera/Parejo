@@ -154,6 +154,29 @@ test('ranking e histórico', async () => {
   assert.equal(hist.periods.length, 4);
 });
 
+test('historial por días: días seguidos hacia atrás, con sus totales', async () => {
+  const parte = async (n) => (await call('GET', `/api/history?kind=day&n=${n}`, 1)).data;
+  const { kind, periods } = await parte(3);
+  assert.equal(kind, 'day');
+  assert.equal(periods.length, 3);
+  const UN_DIA = 24 * 60 * 60 * 1000;
+  for (const p of periods) assert.equal(p.to - p.from, UN_DIA);
+  assert.equal(periods[0].from - periods[1].from, UN_DIA); // ayer
+  assert.equal(periods[1].from - periods[2].from, UN_DIA); // anteayer
+  assert.ok(periods[0].from <= clock && clock < periods[0].to, 'el primer día es hoy');
+
+  // un apunte de ahora cae en el primer día y suma ahí
+  const antes = periods[0].totals[1] || 0;
+  await call('POST', '/api/entries/quick', 1, { task: 1, minutes: 30, client_id: 'dia-test-0001' });
+  const despues = (await parte(1)).periods[0].totals[1] || 0;
+  assert.equal(despues - antes, 30 * 60_000);
+
+  assert.equal((await call('GET', '/api/history?kind=dia&n=3', 1)).status, 400);
+  // n se recorta a 1..60
+  assert.equal((await call('GET', '/api/history?kind=day&n=-5', 1)).data.periods.length, 1);
+  assert.equal((await call('GET', '/api/history?kind=day&n=999', 1)).data.periods.length, 60);
+});
+
 test('mensaje semanal', () => {
   const users = [{ id: 1, name: 'Ana' }, { id: 2, name: 'Luis' }];
   assert.match(weeklyMessage(users, { 1: 0, 2: 0 }), /ninguna tarea/);
