@@ -2,7 +2,7 @@
   "name": "parejo",
   "version": "0.2.0",
   "private": true,
-  "description": "Registro de tiempo de tareas del hogar para dos personas, con balance semanal y ranking.",
+  "description": "Registro de tiempo de tareas del hogar para dos personas, con balance semanal.",
   "type": "module",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
