@@ -352,10 +352,10 @@ function splitBar(totals, extra = '') {
   const [a, b] = S.users;
   const ta = totals[a.id] || 0, tb = totals[b.id] || 0, tot = ta + tb;
   const pa = tot ? (ta / tot) * 100 : 50;
+  // `data-zero` saca del flex el tramo vacío: si no, el hueco de 3 px quedaría flotando en un extremo.
   return h('div', { class: `split ${tot ? '' : 'empty'} ${extra}`, role: 'img', 'aria-label': tot ? `${a.name} ${Math.round(pa)} %, ${b.name} ${100 - Math.round(pa)} %` : 'Sin datos' },
-    h('div', { class: 'seg', style: `width:${pa}%;background:${a.color}` }),
-    h('div', { class: 'seg', style: `width:${100 - pa}%;background:${b.color}` }),
-    h('i', { class: 'mid' }));
+    h('div', { class: 'seg', 'data-zero': pa < 0.5 ? '1' : '0', style: `width:${pa}%;background:${a.color}` }),
+    h('div', { class: 'seg', 'data-zero': 100 - pa < 0.5 ? '1' : '0', style: `width:${100 - pa}%;background:${b.color}` }));
 }
 
 function whoLine(totals) {
@@ -486,21 +486,32 @@ function taskSheet(t) {
     }
 
     const btns = {};
+    // El campo del contador es la fuente de verdad visible: siempre enseña los minutos que se van a
+    // guardar. Elegir un chip lo rellena; escribir o usar ± deja los chips sin seleccionar, para que no
+    // haya dos estados contradictorios.
     const mark = () => {
       for (const [k, el] of Object.entries(btns)) el.setAttribute('aria-pressed', String(!otros && Number(k) === minutes));
       otrosBtn.setAttribute('aria-pressed', String(otros));
     };
+    const setMinutes = (m, free = false) => {
+      minutes = m; otros = free;
+      stepIn.value = m == null ? '' : String(m);
+      mark();
+    };
 
-    // Contador de la duración libre: el número se puede escribir; ± va de 5 en 5.
     const stepIn = h('input', {
-      type: 'number', inputmode: 'numeric', min: '1', max: '720', 'aria-label': 'Duración libre en minutos',
-      oninput: () => { const m = Math.round(Number(stepIn.value)); if (m >= 1) { minutes = Math.min(720, m); mark(); } },
+      type: 'number', inputmode: 'numeric', min: '1', max: '720', 'aria-label': 'Duración en minutos',
+      oninput: () => {
+        const raw = stepIn.value.trim();
+        if (!raw) { minutes = null; otros = true; mark(); return; }
+        const m = Math.round(Number(raw));
+        if (m >= 1) { minutes = Math.min(720, m); otros = true; mark(); }
+      },
       onkeydown: (ev) => { if (ev.key === 'Enter') save(); },
     });
     const stepBy = (d) => {
-      const from = Number(stepIn.value) || t.default_min || 15;
-      const m = Math.min(720, Math.max(1, from + d));
-      stepIn.value = String(m); minutes = m; mark();
+      const from = Number(stepIn.value) || minutes || t.default_min || 15;
+      setMinutes(Math.min(720, Math.max(1, from + d)), true);
     };
     const stepBtn = (label, d, aria) => {
       const b = h('button', { type: 'button', class: 'step', 'aria-label': aria }, label);
@@ -514,15 +525,16 @@ function taskSheet(t) {
       b.addEventListener('click', (ev) => ev.preventDefault());
       return b;
     };
-    const stepper = h('div', { class: 'stepper', hidden: true },
+    // Contador ± siempre a la vista (la vía manual nunca se esconde), con el campo editable.
+    const stepper = h('div', { class: 'stepper' },
       stepBtn('−', -5, 'Restar 5 minutos'), stepIn, h('span', { class: 'unit' }, 'min'), stepBtn('+', 5, 'Sumar 5 minutos'));
     const otrosBtn = h('button', { class: 'otros', 'aria-pressed': 'false', onclick: () => {
-      otros = true;
       const v = loadCustom(t.id) || minutes || t.default_min || 15;
-      stepIn.value = String(v); minutes = v; mark(); stepper.hidden = false;
+      setMinutes(v, true);
+      stepIn.focus();
     } }, 'Otros');
 
-    const choose = (m) => { minutes = m; otros = false; stepper.hidden = true; mark(); err.textContent = ''; };
+    const choose = (m) => { setMinutes(m, false); err.textContent = ''; };
 
     const note = h('input', { type: 'text', maxlength: '200', autocomplete: 'off', placeholder: 'p. ej. cena, lasaña…', 'aria-label': 'Comentario' });
     const suggestions = (S.notes[t.id] || []).map((n) => h('button', { class: 'chip', onclick: () => { note.value = n; } }, n));
@@ -539,10 +551,11 @@ function taskSheet(t) {
         big, small && ` ${small}`, m === t.default_min && h('small', null, 'habitual'));
       return btns[m];
     });
+    setMinutes(minutes, false);
 
     return [
       h('h2', null, `${t.emoji} ${fullName(t)}`),
-      h('div', { class: 'chips', style: 'margin-top:10px' }, chips.hoy, chips.ayer, chips.otro),
+      h('div', { class: 'dayctl', style: 'margin-top:12px' }, chips.hoy, chips.ayer, chips.otro),
       h('div', { style: 'margin-top:10px' }, dateWrap),
       h('h3', null, '¿Cuánto has tardado?'),
       h('div', { class: 'mins' }, minBtns, otrosBtn),
@@ -664,16 +677,16 @@ function homeView() {
   ];
 
   // El reparto del día; el de la semana y el detalle de lo apuntado están en Historial.
-  nodes.push(h('section', { class: 'card' },
-    h('h2', null, 'Reparto de hoy'),
+  nodes.push(h('section', { class: 'card balance' },
+    h('div', { class: 'eyebrow' }, 'Reparto de hoy'),
     splitBar(totals), whoLine(totals), h('div', { class: 'verdict' }, verdict(totals))));
 
   nodes.push(h('section', null,
-    h('h2', { class: 'card', style: 'background:none;box-shadow:none;padding:0 2px;margin-bottom:8px' }, '¿Qué has hecho?'),
+    h('div', { class: 'h3' }, '¿Qué has hecho?'),
     h('div', { class: 'grid' }, topTasks().map((t) =>
       isGroup(t)
-        ? h('button', { class: 'tile', onclick: () => groupSheet(t) }, h('span', { class: 'em' }, t.emoji), t.name, h('small', { class: 'grp' }, `${liveChildren(t).length} partes ▸`))
-        : h('button', { class: 'tile', onclick: () => taskSheet(t) }, h('span', { class: 'em' }, t.emoji), t.name)))));
+        ? h('button', { class: 'tile', onclick: () => groupSheet(t) }, h('span', { class: 'plate' }, t.emoji), h('span', null, t.name), h('small', { class: 'grp' }, `${liveChildren(t).length} partes ▸`))
+        : h('button', { class: 'tile', onclick: () => taskSheet(t) }, h('span', { class: 'plate' }, t.emoji), h('span', null, t.name))))));
 
   return h('div', { class: 'view' }, nodes);
 }
@@ -754,7 +767,7 @@ function dayEntries(period, entries) {
       return h('div', { class: 'pblock' },
         h('div', { class: 'phead' },
           h('span', { class: 'pname' },
-            h('span', { class: 'dot', style: `background:${u.color}` }),
+            h('span', { class: 'rail', style: `background:${u.color}` }),
             u.id === S.me ? `${u.name} (tú)` : u.name),
           h('small', null, fmtDur(suyo))),
         // Dentro del bloque el nombre sobra: ya lo dice la cabecera.
@@ -802,10 +815,11 @@ async function rankingView() {
 
   const w = r.weeks;
   const weeks = w.counted
-    ? h('section', { class: 'card' },
-        h('h2', null, w.counted === 1 ? 'Última semana' : `Últimas ${w.counted} semanas`),
-        h('div', { class: 'stat' }, h('span', null, 'Semanas equilibradas'), h('b', null, String(w.balanced))),
-        S.users.map((u) => h('div', { class: 'stat' }, h('span', null, `Semanas con más de ${u.name}`), h('b', null, String(w.led[u.id] || 0)))))
+    ? h('section', { class: 'ministats' },
+        h('div', { class: 'mini' }, h('div', { class: 'mv' }, String(w.balanced)), h('div', { class: 'ml' }, 'Semanas equilibradas')),
+        ...S.users.map((u) => h('div', { class: 'mini' },
+          h('div', { class: 'mv' }, String(w.led[u.id] || 0)),
+          h('div', { class: 'ml' }, `Con más de ${u.name}`))))
     : null;
 
   // Se suma por grupo (p. ej. «Colada»), con el detalle de sus subtareas debajo.
@@ -1224,7 +1238,7 @@ const TABS = [['home', '🏠', 'Inicio'], ['history', '📅', 'Historial'], ['ra
 function nav() {
   return h('nav', { 'aria-label': 'Secciones' }, h('div', { class: 'inner' }, TABS.map(([k, ic, label]) =>
     h('button', { 'aria-current': S.tab === k ? 'page' : null, onclick: () => { if (S.tab !== k || S.morePage) { S.tab = k; S.morePage = null; scrollTo(0, 0); render(); } } },
-      h('span', { class: 'ic' }, ic), label))));
+      h('span', { class: 'halo' }, h('span', { class: 'ic' }, ic)), label))));
 }
 
 function updateBar() {
