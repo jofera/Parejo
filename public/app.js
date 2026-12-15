@@ -694,13 +694,21 @@ async function historyView() {
     [['day', 'Días'], ['week', 'Semanas'], ['month', 'Meses'], ['year', 'Años']].map(([k, label]) =>
       h('button', { 'aria-pressed': String(S.histKind === k), onclick: () => { S.histKind = k; S.histOpen = null; S.histTask = null; render(); } }, label)));
 
-  const rows = periods.map((p, i) => {
+  // Lo que está en la cola del móvil también cuenta en la cabecera: si no, el día diría menos minutos
+  // que el reparto de Inicio. Con el periodo abierto, `detail` permite descontar el apunte que está a
+  // la vez en cola y servidor.
+  const conTotales = periods.map((p, i) => ({ p, i, totals: periodTotals(p, p.from === S.histOpen ? detail : null) }));
+  const suma = (t) => S.users.reduce((s, u) => s + (t[u.id] || 0), 0);
+  // Las filas «sin datos» del final no dicen nada: se cortan y se resumen en una línea. La que esté
+  // abierta se queda aunque esté vacía, que si no desaparece lo que el usuario acaba de desplegar.
+  let ultima = -1;
+  conTotales.forEach((f, i) => { if (suma(f.totals) || f.p.from === S.histOpen) ultima = i; });
+  const visibles = conTotales.slice(0, Math.max(ultima + 1, 1));
+  const sinDatos = periods.length - visibles.length;
+
+  const rows = visibles.map(({ p, i, totals }) => {
     const isOpen = p.from === S.histOpen;
-    // Lo que está en la cola del móvil también cuenta aquí: si no, la cabecera del día diría menos
-    // minutos que el reparto de Inicio para ese mismo día. Con el periodo abierto, `detail` permite
-    // descontar el apunte que está a la vez en cola y servidor.
-    const totals = periodTotals(p, isOpen ? detail : null);
-    const tot = S.users.reduce((s, u) => s + (totals[u.id] || 0), 0);
+    const tot = suma(totals);
     return h('div', null,
       h('button', { class: 'period', 'aria-expanded': String(isOpen), onclick: () => { S.histOpen = isOpen ? null : p.from; S.histTask = null; render(); } },
         h('div', { class: 'head' }, h('b', null, periodLabel(S.histKind, p, i)), h('span', null, tot ? fmtDur(tot) : 'sin datos')),
@@ -712,7 +720,9 @@ async function historyView() {
   return h('div', { class: 'view' },
     h('div', { class: 'top' }, h('h1', null, 'Historial')),
     seg,
-    h('section', { class: 'card' }, rows));
+    h('section', { class: 'card' }, rows,
+      sinDatos > 0 && h('p', { class: 'empty-note' },
+        `Sin datos anteriores a ${periodLabel(S.histKind, visibles[visibles.length - 1].p, visibles[visibles.length - 1].i)}.`)));
 }
 
 function entryGroups(entries) {
