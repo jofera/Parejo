@@ -47,12 +47,12 @@ Hay tres formas de arrancarla. En todas, abre `http://IP-DEL-SERVIDOR:3000` en c
 
 ### Con Docker (imagen ya construida)
 
-Cada vez que se actualiza la rama `main`, GitHub Actions construye y publica la imagen en `ghcr.io/TU-USUARIO/parejo` (para `amd64` y `arm64`). Con eso no necesitas el código en el NAS, solo un `docker-compose.yml` como este:
+Cada vez que se actualiza la rama `main`, GitHub Actions construye y publica la imagen en `ghcr.io/jofera/parejo` (para `amd64` y `arm64`). Es pública: se descarga sin iniciar sesión. Así no necesitas el código en el servidor, solo un `docker-compose.yml` como este:
 
 ```yaml
 services:
   reparto:
-    image: ghcr.io/TU-USUARIO/parejo:latest
+    image: ghcr.io/jofera/parejo:latest
     container_name: parejo
     restart: unless-stopped
     ports:
@@ -64,7 +64,7 @@ services:
       - ./data:/data
 ```
 
-Etiquetas disponibles: `latest` (última de `main`), `1.2.3` y `1.2` (al publicar una etiqueta `v1.2.3`) y `sha-XXXXXXX`. Tras el primer publicado, en GitHub ve a *Packages → parejo → Package settings* y cambia la visibilidad a **Public**; si no, tendrás que iniciar sesión en `ghcr.io` para descargarla.
+Etiquetas disponibles: `latest` (última de `main`), `1.2.3` y `1.2` (al publicar una etiqueta `v1.2.3`) y `sha-XXXXXXX`.
 
 ### Con Docker (construyendo tú la imagen)
 
@@ -79,7 +79,7 @@ Usa el `docker-compose.yml` del repositorio.
 Necesitas Node 22.13 o superior. No hay dependencias que instalar:
 
 ```bash
-git clone https://github.com/TU-USUARIO/parejo.git
+git clone https://github.com/jofera/parejo.git
 cd parejo
 USERS="Ana,Luis" TZ=Europe/Madrid npm start
 ```
