@@ -621,3 +621,33 @@ test('/api/ha: los porcentajes suman 100 aunque caigan en .5 (75 y 45 min)', asy
   } finally { srv.close(); }
   assert.deepEqual(splitPercent(0, 0), [0, 0]);
 });
+
+test('Inicio ordena por usos del usuario actual (60 días) y suma los de las subtareas', async () => {
+  const a = await newTask('Uso A');
+  const b = await newTask('Uso B');
+  const c = await newTask('Uso C');
+  const g = (await call('POST', '/api/tasks', 1, { name: 'Uso grupo', emoji: '🧪' })).data.id;
+  const h1 = (await call('POST', '/api/tasks', 1, { name: 'Uso parte 1', emoji: '🧪', parent: g })).data.id;
+  const h2 = (await call('POST', '/api/tasks', 1, { name: 'Uso parte 2', emoji: '🧪', parent: g })).data.id;
+
+  // Ana: dos en A, dos en B, una en C y una en cada parte del grupo. Luis: tres en C (no cuentan).
+  await quick(1, a, 5); await quick(1, a, 5);
+  await quick(1, b, 5); await quick(1, b, 5);
+  await quick(1, c, 5);
+  await quick(1, h1, 5); await quick(1, h2, 5);
+  await quick(2, c, 5); await quick(2, c, 5); await quick(2, c, 5);
+  // Fuera de la ventana de 60 días: no debe contar.
+  await call('POST', '/api/entries/quick', 1, { task: c, minutes: 5, day: '2026-09-01' });
+
+  const { data } = await call('GET', '/api/bootstrap', 1);
+  const t = (id) => data.tasks.find((x) => x.id === id);
+  assert.equal(t(a).uses, 2);
+  assert.equal(t(c).uses, 1, 'lo apuntado hace 70 días no cuenta');
+  assert.equal(t(g).uses, 2, 'el grupo suma los usos de sus partes');
+
+  const pos = (id) => data.home.indexOf(id);
+  assert.ok(pos(a) >= 0 && pos(b) >= 0 && pos(g) >= 0 && pos(c) >= 0);
+  assert.ok(pos(a) < pos(b), 'empate a usos: manda el orden manual (sort)');
+  assert.ok(pos(b) < pos(g) && pos(g) < pos(c), 'más usos primero');
+  assert.ok(!data.home.includes(h1) && !data.home.includes(h2), 'la rejilla es de primer nivel');
+});

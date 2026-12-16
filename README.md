@@ -16,7 +16,7 @@
 
 ## Cómo funciona
 
-1. Toca la **tarea** (las que más usas aparecen primero).
+1. Toca la **tarea** en la rejilla: salen las **nueve que más usas** (primero las que más, según lo que has apuntado en los últimos 60 días) y el resto queda en **Ver todas las tareas**, con buscador.
 2. Elige la **duración** — la que suele llevar esa tarea ya viene marcada.
 3. **Guardar.**
 

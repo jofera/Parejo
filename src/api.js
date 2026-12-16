@@ -154,7 +154,14 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     for (const t of rows) if (t.parent_id) uses.set(t.parent_id, (uses.get(t.parent_id) || 0) + t.uses);
     const tasks = rows
       .sort((x, y) => x.sort - y.sort || uses.get(y.id) - uses.get(x.id) || x.id - y.id)
-      .map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, default_min: t.default_min, archived: !!t.archived, parent_id: t.parent_id, sort: t.sort }));
+      .map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, default_min: t.default_min, archived: !!t.archived, parent_id: t.parent_id, sort: t.sort, uses: uses.get(t.id) || 0 }));
+    // Orden de la rejilla de Inicio: lo que más usa esta persona primero (los usos de las subtareas ya
+    // suman al grupo), con el orden manual como desempate. Es solo para Inicio: Ajustes → Tareas y la
+    // hoja «Todas las tareas» siguen el orden manual de `sort`.
+    const home = [...rows]
+      .filter((t) => !t.archived && !t.parent_id)
+      .sort((x, y) => uses.get(y.id) - uses.get(x.id) || x.sort - y.sort || x.id - y.id)
+      .map((t) => t.id);
     // Comentarios más usados por esta persona en cada tarea (para sugerirlos con un toque).
     const notes = {};
     for (const r of all(
@@ -170,6 +177,7 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
       now: now(),
       users: users(),
       tasks,
+      home,
       notes,
       active: all(`${ENTRY_SQL} WHERE end_ts IS NULL AND deleted = 0`).map(entryOut),
       settings: { balanced: BALANCED },
