@@ -154,10 +154,10 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     for (const t of rows) if (t.parent_id) uses.set(t.parent_id, (uses.get(t.parent_id) || 0) + t.uses);
     const tasks = rows
       .sort((x, y) => x.sort - y.sort || uses.get(y.id) - uses.get(x.id) || x.id - y.id)
-      .map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, default_min: t.default_min, archived: !!t.archived, parent_id: t.parent_id, sort: t.sort, uses: uses.get(t.id) || 0 }));
+      .map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, default_min: t.default_min, short_name: t.short_name, archived: !!t.archived, parent_id: t.parent_id, sort: t.sort, uses: uses.get(t.id) || 0 }));
     // Orden de la rejilla de Inicio: lo que más usa esta persona primero (los usos de las subtareas ya
     // suman al grupo), con el orden manual como desempate. Es solo para Inicio: Ajustes → Tareas y la
-    // hoja «Todas las tareas» siguen el orden manual de `sort`.
+    // hoja «Más tareas» siguen el orden manual de `sort`.
     const home = [...rows]
       .filter((t) => !t.archived && !t.parent_id)
       .sort((x, y) => uses.get(y.id) - uses.get(x.id) || x.sort - y.sort || x.id - y.id)
@@ -498,7 +498,9 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     if (!name) throw bad('La tarea necesita un nombre.');
     const emoji = String(body.emoji ?? current.emoji ?? '🏠').trim().slice(0, 8) || '🏠';
     const default_min = Math.min(Math.max(Math.round(Number(body.default_min ?? current.default_min ?? 20)) || 20, 1), 240);
-    return { name, emoji, default_min };
+    // Nombre corto (opcional): solo para las casillas de Inicio. Vacío = sin nombre corto.
+    const short_name = String((body.short_name !== undefined ? body.short_name : current.short_name) ?? '').trim().replace(/\s+/g, ' ').slice(0, 20) || null;
+    return { name, emoji, default_min, short_name };
   };
   // Grupo al que pertenece la tarea (`parent`): solo hay dos niveles (grupo > subtarea).
   function parentOf(body, current) {
@@ -518,7 +520,7 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     const f = taskFields(body);
     const parent = parentOf(body, null);
     const sort = (get('SELECT MAX(sort) AS m FROM tasks').m ?? 0) + 1;
-    const r = run('INSERT INTO tasks (name, emoji, default_min, sort, parent_id) VALUES (?, ?, ?, ?, ?)', f.name, f.emoji, f.default_min, sort, parent);
+    const r = run('INSERT INTO tasks (name, emoji, default_min, short_name, sort, parent_id) VALUES (?, ?, ?, ?, ?, ?)', f.name, f.emoji, f.default_min, f.short_name, sort, parent);
     return { id: Number(r.lastInsertRowid) };
   });
 
@@ -528,7 +530,7 @@ export function createApi({ db, now = () => Date.now(), push = null }) {
     const f = taskFields(body, t);
     const parent = parentOf(body, t);
     const archived = body.archived === undefined ? t.archived : body.archived ? 1 : 0;
-    run('UPDATE tasks SET name = ?, emoji = ?, default_min = ?, archived = ?, parent_id = ? WHERE id = ?', f.name, f.emoji, f.default_min, archived, parent, t.id);
+    run('UPDATE tasks SET name = ?, emoji = ?, default_min = ?, short_name = ?, archived = ?, parent_id = ? WHERE id = ?', f.name, f.emoji, f.default_min, f.short_name, archived, parent, t.id);
     return { ok: true };
   });
 
