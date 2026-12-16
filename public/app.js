@@ -638,7 +638,8 @@ function moreTasksSheet() {
       h('div', { class: 'ec' }, icon('search')),
       h('h3', null, 'Sin resultados'),
       h('p', null, ''));
-    const pista = h('div', { class: 'hint' }, 'Las que no ves en Inicio. Toca para apuntar.');
+    // Con los chevrones fuera de Inicio, esta línea es la única pista de que un grupo despliega.
+    const pista = h('div', { class: 'hint' }, 'Las que no ves en Inicio. Los grupos abren sus partes.');
     const paint = () => {
       const nodes = rows();
       list.replaceChildren(...nodes);
