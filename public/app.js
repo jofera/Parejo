@@ -831,9 +831,10 @@ async function historyView() {
     return h('div', null,
       h('button', { class: 'period', 'aria-expanded': String(isOpen), onclick: () => { S.histOpen = isOpen ? null : p.from; S.histTask = null; render(); } },
         h('div', { class: 'head' }, h('b', null, periodLabel(S.histKind, p, i)), h('span', null, tot ? fmtDur(tot) : 'sin datos')),
-        splitBar(totals),
+        // Sin datos = sin barra y un único texto neutro («sin datos» en la cabecera): nunca una pista vacía.
+        tot ? splitBar(totals) : null,
         tot ? whoLine(totals) : null),
-      isOpen && h('div', { class: 'period-detail' }, S.histKind === 'day' ? dayEntries(p, detail) : taskSummary([...detail, ...pendingIn(p, detail)])));
+      isOpen && tot > 0 && h('div', { class: 'period-detail' }, S.histKind === 'day' ? dayEntries(p, detail) : taskSummary([...detail, ...pendingIn(p, detail)])));
   });
 
   return h('div', { class: 'view' },
