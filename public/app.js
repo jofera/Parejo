@@ -137,6 +137,20 @@ const fullName = (t) => { const p = parentOf(t); return p ? `${p.name} › ${t.n
 const liveChildren = (g) => childrenOf(g.id).filter((c) => !c.archived);
 // Inicio: tareas sueltas y grupos (un grupo sin subtareas visibles no se muestra).
 const topTasks = () => S.tasks.filter((t) => !t.archived && !t.parent_id && (!isGroup(t) || liveChildren(t).length));
+// Nombre en las casillas: el corto si lo hay (el completo se ve en la hoja y en Ajustes).
+const tileName = (t) => t.short_name || t.name;
+// Las casillas de Inicio: el orden de uso que manda el servidor (lo más usado por esta persona primero);
+// el manual (`sort`) solo desempata y sigue mandando en Ajustes → Tareas y en la hoja «Más tareas».
+const HOME_TILES = 9;
+function homeTasks() {
+  const todas = S.home
+    ? [...topTasks()].sort((x, y) => {
+        const i = S.home.indexOf(x.id), j = S.home.indexOf(y.id);
+        return (i < 0 ? 1e9 + x.sort : i) - (j < 0 ? 1e9 + y.sort : j);
+      })
+    : topTasks();
+  return todas.slice(0, HOME_TILES);
+}
 // Tareas en las que se puede apuntar: las que no son grupos.
 const leafTasks = () => S.tasks.filter((t) => !t.archived && !isGroup(t) && !parentOf(t)?.archived);
 const buzz = () => navigator.vibrate?.(15);
@@ -593,49 +607,38 @@ function taskSheet(t) {
   });
 }
 
-// Hoja «Todas las tareas»: la lista completa, con buscador (sin mayúsculas ni acentos) y grupos que
-// despliegan sus partes. Aquí sí va el recuento: es gestión, no registro. Tocar una tarea apunta.
-function allTasksSheet(opts) {
-  const open = opts?.openGroup ? new Set([opts.openGroup]) : new Set();
+// Hoja «Más tareas»: las de primer nivel que no caben en Inicio, con buscador. El buscador es global
+// (incluye lo de Inicio y las subtareas) para no dejar callejones sin salida. Es una hoja de registro,
+// no de gestión: sin chevrons ni «N partes». Tocar una tarea la apunta; un grupo abre «¿Qué parte has
+// hecho?», así que un toque equivocado no apunta nada.
+function moreTasksSheet() {
   let texto = '';
   sheet(() => {
-    const live = S.tasks.filter((t) => !t.archived);
-    const roots = live.filter((t) => !t.parent_id).sort((x, y) => x.sort - y.sort);
-    const kidsOf = (id) => live.filter((t) => t.parent_id === id).sort((x, y) => x.sort - y.sort);
+    const live = S.tasks.filter((t) => !t.archived && !(t.parent_id && parentOf(t)?.archived));
+    const enInicio = new Set(homeTasks().map((t) => t.id));
+    const resto = topTasks().filter((t) => !enInicio.has(t.id)).sort((x, y) => x.sort - y.sort);
     const q = () => norm(texto.trim());
-    const hit = (t) => !q() || norm(t.name).includes(q());
 
-    const leaf = (t, child) => h('button', { class: `srow${child ? ' child' : ''}`, onclick: () => taskSheet(t) },
+    const fila = (t, sub) => h('button', { class: 'srow', onclick: () => (isGroup(t) ? groupSheet(t) : taskSheet(t)) },
       h('span', { class: 'em' }, t.emoji),
-      h('span', { class: 'main' }, h('b', null, t.name)));
-    const grupo = (g, n, isOpen) => h('button', {
-      class: 'srow', 'aria-expanded': String(isOpen),
-      onclick: () => { if (isOpen) open.delete(g.id); else open.add(g.id); paint(); },
-    },
-      h('span', { class: 'em' }, g.emoji),
-      h('span', { class: 'main' }, h('b', null, g.name), h('span', null, `${n} ${n === 1 ? 'parte' : 'partes'}`)),
-      h('span', { class: 'chev', 'aria-hidden': 'true' }, isOpen ? '▾' : '▸'));
+      h('span', { class: 'main' }, h('b', null, t.name), sub ? h('span', null, sub) : null));
 
     const rows = () => {
-      const out = [];
-      for (const t of roots) {
-        if (!isGroup(t)) { if (hit(t)) out.push(leaf(t, false)); continue; }
-        const kids = kidsOf(t.id);
-        const casan = q() ? kids.filter(hit) : kids;
-        if (q() && !hit(t) && !casan.length) continue;
-        const isOpen = q() ? true : open.has(t.id);
-        out.push(grupo(t, kids.length, isOpen));
-        if (isOpen) out.push(...casan.map((c) => leaf(c, true)));
-      }
-      return out;
+      if (!q()) return resto.map((t) => fila(t));
+      // Orden de pantalla: primero las de primer nivel (en su orden manual) y sus subtareas detrás.
+      const orden = (t) => (parentOf(t) ? parentOf(t).sort * 1000 + 500 + t.sort : t.sort * 1000);
+      return live
+        .filter((t) => norm(t.name).includes(q()) && (isGroup(t) ? liveChildren(t).length : true))
+        .sort((x, y) => orden(x) - orden(y))
+        .map((t) => fila(t, parentOf(t)?.name));
     };
 
     const list = h('div', { class: 'slist' });
     const vacio = h('div', { class: 'empty', hidden: true },
       h('div', { class: 'ec' }, icon('search')),
       h('h3', null, 'Sin resultados'),
-      h('p', null, `Ninguna tarea coincide con «${texto}».`));
-    const pista = h('div', { class: 'hint' }, 'Toca para apuntar. Los grupos abren sus partes.');
+      h('p', null, ''));
+    const pista = h('div', { class: 'hint' }, 'Las que no ves en Inicio. Toca para apuntar.');
     const paint = () => {
       const nodes = rows();
       list.replaceChildren(...nodes);
@@ -647,26 +650,25 @@ function allTasksSheet(opts) {
     const clear = h('button', { class: 'clear', 'aria-label': 'Borrar la búsqueda', onclick: () => { input.value = ''; texto = ''; clear.hidden = true; paint(); input.focus(); } }, '✕');
     clear.hidden = true;
     const input = h('input', {
-      type: 'search', placeholder: 'Buscar tarea', 'aria-label': 'Buscar tarea', autocomplete: 'off',
+      type: 'search', placeholder: 'Buscar en todas las tareas', 'aria-label': 'Buscar en todas las tareas', autocomplete: 'off',
       oninput: (ev) => { texto = ev.target.value; clear.hidden = !ev.target.value; paint(); },
     });
 
     paint();
     return [
-      h('div', { class: 'sheethead' }, h('h2', null, 'Todas las tareas')),
+      h('div', { class: 'sheethead' }, h('h2', null, 'Más tareas')),
       h('div', { class: 'search' }, icon('search', 'mi'), input, clear),
       pista, list, vacio,
     ];
   });
 }
 
-// Un grupo (p. ej. «Colada») abre la lista de sus subtareas.
 function groupSheet(g) {
   sheet(() => [
     h('h2', null, `${g.emoji} ${g.name}`),
     h('p', { class: 'hint' }, '¿Qué parte has hecho?'),
     h('div', { class: 'grid', style: 'margin-top:12px' }, liveChildren(g).map((c) =>
-      h('button', { class: 'tile', onclick: () => taskSheet(c) }, h('span', { class: 'em' }, c.emoji), c.name))),
+      h('button', { class: 'tile', onclick: () => taskSheet(c) }, h('span', { class: 'em' }, c.emoji), h('span', { class: 'name' }, tileName(c))))),
   ]);
 }
 
@@ -767,30 +769,29 @@ function homeView() {
     h('div', { class: 'top' }, h('h1', null, `Hola, ${me.name}`), h('span', { class: 'sub' }, new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' }).format(Date.now()))),
   ];
 
-  // El reparto del día; el de la semana y el detalle de lo apuntado están en Historial.
-  nodes.push(h('section', { class: 'card balance' },
-    h('div', { class: 'eyebrow' }, 'Reparto de hoy'),
-    splitBar(totals), whoLine(totals, { hero: true }), h('div', { class: 'verdict' }, verdict(totals))));
+  // El reparto del día; el de la semana y el detalle de lo apuntado están en Historial. Sin minutos de
+  // nadie (la cola del móvil cuenta: `todayTotals` la incluye) no se pinta barra ni veredicto, solo una línea.
+  const hayMinutos = S.users.some((u) => (totals[u.id] || 0) > 0);
+  nodes.push(hayMinutos
+    ? h('section', { class: 'card balance' },
+        h('div', { class: 'eyebrow' }, 'Reparto de hoy'),
+        splitBar(totals), whoLine(totals, { hero: true }), h('div', { class: 'verdict' }, verdict(totals)))
+    : h('section', { class: 'card balance empty-hero' },
+        h('div', { class: 'eyebrow' }, 'Reparto de hoy'),
+        h('div', { class: 'eh-main' }, 'Apunta lo que hagas y verás cómo va el reparto.')));
 
-  // Nueve casillas, sin recuentos: el grupo se marca con un chevron discreto y abre sus partes.
-  // El orden es el de uso que manda el servidor (lo más usado por esta persona primero); el manual
-  // (`sort`) solo desempata, y sigue mandando en Ajustes → Tareas y en la hoja «Todas las tareas».
-  const todas = S.home
-    ? [...topTasks()].sort((x, y) => {
-        const i = S.home.indexOf(x.id), j = S.home.indexOf(y.id);
-        return (i < 0 ? 1e9 + x.sort : i) - (j < 0 ? 1e9 + y.sort : j);
-      })
-    : topTasks();
-  const tile = (t) => h('button', { class: 'tile', onclick: () => (isGroup(t) ? groupSheet(t) : taskSheet(t)) },
-    isGroup(t) ? h('span', { class: 'op', 'aria-hidden': 'true' }, '›') : null,
+  // Nueve casillas, sin chevrons ni recuentos: Inicio es para apuntar, no para gestionar. Un grupo abre
+  // «¿Qué parte has hecho?».
+  const todas = homeTasks();
+  const tile = (t) => h('button', { class: 'tile', onclick: () => (isGroup(t) ? groupSheet(t) : taskSheet(t)),
+    ...(t.short_name ? { 'aria-label': t.name } : {}) },
     h('span', { class: 'plate' }, t.emoji),
-    h('span', { class: 'name' }, t.name));
+    h('span', { class: 'name' }, tileName(t)));
 
-  nodes.push(h('section', null,
+  nodes.push(h('section', { class: 'quick' },
     h('div', { class: 'h3' }, '¿Qué has hecho?'),
-    h('div', { class: 'grid' }, todas.slice(0, 9).map(tile)),
-    todas.length > 9 ? h('button', { class: 'allbtn', onclick: () => allTasksSheet() },
-      icon('grid'), 'Ver todas las tareas', h('span', { class: 'chev2', 'aria-hidden': 'true' }, '›')) : null));
+    h('div', { class: 'grid' }, todas.map(tile)),
+    topTasks().length > todas.length ? h('button', { class: 'allbtn', onclick: () => moreTasksSheet() }, 'Ver más tareas') : null));
 
   return h('div', { class: 'view' }, nodes);
 }
@@ -977,6 +978,7 @@ function taskEditSheet(t, presetParent = null, from = null) {
     const emoji = h('input', { type: 'text', value: base.emoji || '🏠', maxlength: '8', 'aria-label': 'Icono' });
     const name = h('input', { type: 'text', value: base.name || '', maxlength: '40', placeholder: 'Nombre de la tarea' });
     const min = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '240', value: base.default_min || 20 });
+    const short = h('input', { type: 'text', value: base.short_name || '', maxlength: '20', placeholder: 'p. ej. Cristales' });
     const hasKids = !!t && isGroup(t);
     const parentOfNew = t ? t.parent_id : (presetParent ?? from?.parent_id ?? null);
     const parentSel = h('select', { 'aria-label': 'Dentro de', disabled: hasKids },
@@ -985,7 +987,7 @@ function taskEditSheet(t, presetParent = null, from = null) {
         h('option', { value: p.id, selected: parentOfNew === p.id }, `${p.emoji} ${p.name}`)));
     const save = async (extra = {}) => {
       try {
-        const body = { emoji: emoji.value, name: name.value, default_min: Number(min.value), ...extra };
+        const body = { emoji: emoji.value, name: name.value, default_min: Number(min.value), short_name: short.value, ...extra };
         if (!hasKids) body.parent = parentSel.value ? Number(parentSel.value) : null;
         if (t) await api(`/api/tasks/${t.id}`, { method: 'PATCH', body }); else await api('/api/tasks', { method: 'POST', body });
         close(); await reload();
@@ -996,6 +998,8 @@ function taskEditSheet(t, presetParent = null, from = null) {
       h('div', { class: 'form', style: 'margin-top:12px' },
         h('div', { class: 'two', style: 'grid-template-columns:90px 1fr' }, h('label', null, 'Icono', emoji), h('label', null, 'Nombre', name)),
         hasKids ? null : h('label', null, 'Duración habitual (minutos)', min),
+        h('label', null, 'Nombre corto (opcional)', short),
+        h('p', { class: 'hint' }, 'Es el que se ve en las casillas de Inicio si el nombre es largo. En el resto de sitios se ve el nombre completo.'),
         h('label', null, 'Dentro de (opcional)', parentSel),
         h('p', { class: 'hint' }, hasKids
           ? `Es un grupo con ${childrenOf(t.id).length} subtareas. Se apunta en cada subtarea.`

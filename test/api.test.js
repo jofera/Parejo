@@ -1,5 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { openDb } from '../src/db.js';
 import { createServer } from '../src/app.js';
 import { bounds, dayStr, noonOf } from '../src/time.js';
@@ -650,4 +653,36 @@ test('Inicio ordena por usos del usuario actual (60 días) y suma los de las sub
   assert.ok(pos(a) < pos(b), 'empate a usos: manda el orden manual (sort)');
   assert.ok(pos(b) < pos(g) && pos(g) < pos(c), 'más usos primero');
   assert.ok(!data.home.includes(h1) && !data.home.includes(h2), 'la rejilla es de primer nivel');
+});
+
+test('nombre corto: opcional, se guarda, se conserva y se puede quitar', async () => {
+  const { data: made } = await call('POST', '/api/tasks', 1, { name: 'Mantenimiento de electrodomésticos', short_name: '  Mantenimiento ' });
+  const short = async () => (await call('GET', '/api/bootstrap', 1)).data.tasks.find((t) => t.id === made.id).short_name;
+  assert.equal(await short(), 'Mantenimiento');
+  // Un PATCH que no menciona el campo (otra pantalla, un cliente antiguo) no lo borra.
+  assert.equal((await call('PATCH', `/api/tasks/${made.id}`, 1, { name: 'Mantenimiento de aparatos' })).status, 200);
+  assert.equal(await short(), 'Mantenimiento');
+  // Vacío o null lo quita; el nombre completo no cambia.
+  assert.equal((await call('PATCH', `/api/tasks/${made.id}`, 1, { short_name: '' })).status, 200);
+  assert.equal(await short(), null);
+  const { data: noShort } = await call('POST', '/api/tasks', 1, { name: 'Sin corto' });
+  assert.equal((await call('GET', '/api/bootstrap', 1)).data.tasks.find((t) => t.id === noShort.id).short_name, null);
+  // Se recorta a 20 caracteres.
+  await call('PATCH', `/api/tasks/${made.id}`, 1, { short_name: 'x'.repeat(50) });
+  assert.equal((await short()).length, 20);
+});
+
+test('migración: una base anterior sin short_name se actualiza sin perder tareas', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'parejo-'));
+  const file = path.join(dir, 'viejo.db');
+  try {
+    const viejo = openDb(file, { users: 'Ana,Luis' });
+    const n = viejo.prepare('SELECT COUNT(*) AS n FROM tasks').get().n;
+    viejo.exec('ALTER TABLE tasks DROP COLUMN short_name');
+    viejo.close();
+    const nuevo = openDb(file, { users: 'Ana,Luis' });
+    assert.ok(nuevo.prepare('PRAGMA table_info(tasks)').all().some((c) => c.name === 'short_name'));
+    assert.equal(nuevo.prepare('SELECT COUNT(*) AS n FROM tasks').get().n, n);
+    nuevo.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

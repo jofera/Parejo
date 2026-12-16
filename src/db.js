@@ -5,7 +5,7 @@ import path from 'node:path';
 const COLORS = ['#0b8576', '#c9600a'];
 
 // Tareas de ejemplo, genéricas y habituales en cualquier hogar (cada hogar las adapta desde la app).
-// [emoji, nombre, minutos habituales, posición en pantalla]. Primero las tareas sueltas y luego
+// [emoji, nombre, minutos habituales, posición en pantalla, nombre corto opcional para las casillas]. Primero las tareas sueltas y luego
 // los grupos con sus subtareas (el orden de inserción solo afecta a los identificadores).
 // Ojo: el array va por orden de inserción (los identificadores ya usados en las pruebas no se
 // mueven) y quien manda en pantalla es el cuarto campo, no la posición en esta lista. Por eso las
@@ -18,12 +18,12 @@ const DEFAULT_TASKS = [
   ['🗑️', 'Tirar la basura', 10, 10],
   ['🛏️', 'Hacer la cama', 5, 11],
   ['🧼', 'Limpieza a fondo', 60, 8],
-  ['🍴', 'Poner y quitar la mesa', 10, 2],
+  ['🍴', 'Poner y quitar la mesa', 10, 2, 'La mesa'],
   ['🧽', 'Fregar el suelo', 20, 6],
   ['🛏️', 'Cambiar las sábanas', 15, 9],
-  ['🪟', 'Limpiar cristales y ventanas', 30, 12],
+  ['🪟', 'Limpiar cristales y ventanas', 30, 12, 'Cristales'],
 ];
-// [emoji, nombre, posición en pantalla, [[emoji, nombre, minutos habituales], ...]]
+// [emoji, nombre, posición en pantalla, [[emoji, nombre, minutos habituales], ...], nombre corto opcional]
 const DEFAULT_GROUPS = [
   ['🍽️', 'Lavavajillas', 3, [
     ['📥', 'Poner el lavavajillas', 5],
@@ -45,7 +45,7 @@ const DEFAULT_GROUPS = [
     ['🧾', 'Facturas y papeleo', 15],
     ['📞', 'Llamar a técnicos y pedir citas', 15],
     ['🏃', 'Recados', 30],
-  ]],
+  ], 'Gestión'],
 ];
 
 export function openDb(file, { users = 'Persona 1,Persona 2' } = {}) {
@@ -94,6 +94,11 @@ export function openDb(file, { users = 'Persona 1,Persona 2' } = {}) {
     db.exec('ALTER TABLE tasks ADD COLUMN parent_id INTEGER REFERENCES tasks(id)');
   }
 
+  // Nombre corto opcional: solo lo usan las casillas de Inicio, donde el nombre largo no cabe.
+  if (!db.prepare('PRAGMA table_info(tasks)').all().some((c) => c.name === 'short_name')) {
+    db.exec('ALTER TABLE tasks ADD COLUMN short_name TEXT');
+  }
+
   if (!db.prepare('PRAGMA table_info(entries)').all().some((c) => c.name === 'client_id')) {
     db.exec('ALTER TABLE entries ADD COLUMN client_id TEXT');
   }
@@ -108,11 +113,11 @@ export function openDb(file, { users = 'Persona 1,Persona 2' } = {}) {
     );
   }
   if (db.prepare('SELECT COUNT(*) AS n FROM tasks').get().n === 0) {
-    const insert = db.prepare('INSERT INTO tasks (emoji, name, default_min, sort, parent_id) VALUES (?, ?, ?, ?, ?)');
-    for (const [emoji, name, min, sort] of DEFAULT_TASKS) insert.run(emoji, name, min, sort, null);
-    for (const [emoji, name, sort, children] of DEFAULT_GROUPS) {
-      const parent = Number(insert.run(emoji, name, 20, sort, null).lastInsertRowid);
-      children.forEach(([e, n, min], i) => insert.run(e, n, min, i, parent));
+    const insert = db.prepare('INSERT INTO tasks (emoji, name, default_min, sort, parent_id, short_name) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const [emoji, name, min, sort, short] of DEFAULT_TASKS) insert.run(emoji, name, min, sort, null, short ?? null);
+    for (const [emoji, name, sort, children, short] of DEFAULT_GROUPS) {
+      const parent = Number(insert.run(emoji, name, 20, sort, null, short ?? null).lastInsertRowid);
+      children.forEach(([e, n, min], i) => insert.run(e, n, min, i, parent, null));
     }
   }
   return db;
