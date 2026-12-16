@@ -98,7 +98,10 @@ h1, h2, h3, p { margin: 0; }
 }
 .tile:active { transform: scale(.96); }
 /* Dos líneas reservadas: las filas comparten línea base y el nombre nunca se trunca. */
-.tile .name { display: flex; align-items: flex-start; justify-content: center; min-height: 2.3em; width: 100%; overflow-wrap: anywhere; }
+/* Nunca se trunca, pero tampoco se parte a mitad de palabra: con `break-word` el corte cae entre
+   palabras y solo baja dentro de una si no cabe de ninguna forma. En bloque (no flex): dentro de un
+   contenedor flex el texto no reparte líneas y se sale de la casilla. */
+.tile .name { display: block; min-height: 2.3em; width: 100%; min-width: 0; text-align: center; overflow-wrap: break-word; hyphens: auto; }
 /* Grupo: chevron discreto en la esquina, sin recuento (el «N partes» vive en la hoja y en Ajustes). */
 .tile .op { position: absolute; top: 9px; right: 11px; color: var(--faint); font-size: .95rem; line-height: 1; opacity: .9; }
 .tile .em, .tile .plate {
