@@ -76,6 +76,7 @@ h1, h2, h3, p { margin: 0; }
 /* Un tramo al 0 % no debe dejar hueco: se quita del flex. */
 .split .seg[data-zero="1"] { display: none; }
 .split.empty .seg { display: none; }
+.split .mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .55; transform: translateX(-1px); }
 .who { display: flex; justify-content: space-between; margin-top: 11px; gap: 12px; }
 .who > div { min-width: 0; }
 .who .n { font-weight: 700; font-size: .9rem; display: flex; align-items: center; gap: 6px; }
@@ -89,12 +90,17 @@ h1, h2, h3, p { margin: 0; }
 /* Botones de tareas: emoji sobre placa de tamaño fijo para que no bailen. */
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .tile {
+  position: relative;
   background: var(--card); border-radius: 17px; box-shadow: var(--shadow); border: 1px solid rgb(20 40 35 / 3%);
   min-height: 96px; padding: 11px 6px 10px; display: grid; justify-items: center; align-content: start; gap: 6px;
   text-align: center; font-weight: 650; font-size: .78rem; line-height: 1.15; letter-spacing: -.01em;
   transition: transform .08s ease; min-width: 0;
 }
 .tile:active { transform: scale(.96); }
+/* Dos líneas reservadas: las filas comparten línea base y el nombre nunca se trunca. */
+.tile .name { display: flex; align-items: flex-start; justify-content: center; min-height: 2.3em; width: 100%; overflow-wrap: anywhere; }
+/* Grupo: chevron discreto en la esquina, sin recuento (el «N partes» vive en la hoja y en Ajustes). */
+.tile .op { position: absolute; top: 9px; right: 11px; color: var(--faint); font-size: .95rem; line-height: 1; opacity: .9; }
 .tile .em, .tile .plate {
   width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center;
   background: linear-gradient(180deg, color-mix(in srgb, var(--card) 92%, var(--line)), var(--soft));
@@ -103,6 +109,11 @@ h1, h2, h3, p { margin: 0; }
 }
 .tile.add { color: var(--muted); font-weight: 500; box-shadow: none; border: 2px dashed var(--line); background: transparent; }
 .link { color: var(--accent); font-weight: 650; padding: 10px 4px; text-align: center; width: 100%; }
+.allbtn { margin-top: 2px; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  min-height: 48px; border-top: 1px solid var(--line); color: var(--accent);
+  font-weight: 700; font-size: .92rem; letter-spacing: -.01em; background: transparent; }
+.allbtn svg { width: 17px; height: 17px; display: block; }
+.allbtn .chev2 { font-size: 1.15rem; line-height: 1; opacity: .8; margin-left: 2px; }
 
 /* Listas */
 .row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); width: 100%; text-align: left; }
@@ -300,4 +311,26 @@ details.more[open] > summary::before { content: '－ '; }
 .search input::-webkit-search-cancel-button { display: none; }
 .search .clear { position: absolute; right: 4px; width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); font-size: 1rem; border-radius: 50%; }
 .search .clear[hidden] { display: none; }
+.search .mi { position: absolute; left: 14px; color: var(--faint); width: 18px; height: 18px; pointer-events: none; }
+.search .mi svg { width: 18px; height: 18px; display: block; }
+.search:has(.mi) input { padding-left: 40px; }
+/* Hoja «Todas las tareas» */
+.sheethead { position: relative; margin-bottom: 10px; }
+.slist { display: grid; }
+.srow { display: flex; align-items: center; gap: 11px; padding: 10px 2px; border-top: 1px solid var(--line); min-height: 48px; width: 100%; text-align: left; color: inherit; }
+.srow:first-child { border-top: 0; }
+.srow .em { font-size: 1.4rem; width: 1.9rem; text-align: center; flex: none; }
+.srow .main { flex: 1; min-width: 0; }
+.srow .main b { display: block; font-weight: 650; font-size: .95rem; letter-spacing: -.01em; }
+.srow .main span { color: var(--faint); font-size: .78rem; }
+.srow .chev { color: var(--faint); font-size: .8rem; width: 20px; text-align: center; flex: none; }
+.srow.child { padding-left: 26px; position: relative; }
+.srow.child::before { content: ''; position: absolute; left: 12px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--line); }
+.srow.child .em { font-size: 1.2rem; width: 1.5rem; }
+.empty { display: grid; place-content: center; justify-items: center; text-align: center; gap: 10px; padding: 26px 24px; }
+.empty .ec { width: 64px; height: 64px; border-radius: 20px; background: var(--soft); display: grid; place-items: center; color: var(--faint); }
+.empty .ec svg { width: 28px; height: 28px; }
+/* dentro de la hoja, `.sheet h3` es la etiqueta de sección: aquí el título del estado vacío no */
+.empty h3 { font-size: 1rem; font-weight: 700; color: var(--ink); text-transform: none; letter-spacing: -.01em; margin: 0; }
+.empty p { color: var(--muted); font-size: .86rem; line-height: 1.4; max-width: 230px; }
 .card .row.group:first-child { border-top: 0; }

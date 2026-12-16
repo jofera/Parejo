@@ -5,6 +5,18 @@ const $app = document.getElementById('app');
 const $layer = document.getElementById('layer');
 
 /* ---------- utilidades ---------- */
+// Iconos en SVG en línea. `h()` crea elementos con createElement, que no sirve para SVG, así que el
+// markup (constante, nunca con datos) entra por innerHTML.
+const ICONS = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/>',
+};
+function icon(name, cls = '') {
+  const el = h('span', { class: cls, 'aria-hidden': 'true' });
+  el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  return el;
+}
+
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -353,21 +365,31 @@ function splitBar(totals, extra = '') {
   const ta = totals[a.id] || 0, tb = totals[b.id] || 0, tot = ta + tb;
   const pa = tot ? (ta / tot) * 100 : 50;
   // `data-zero` saca del flex el tramo vacío: si no, el hueco de 3 px quedaría flotando en un extremo.
+  // La marca del 50 % solo tiene sentido con minutos de las dos personas.
+  const ambos = ta > 0 && tb > 0;
   return h('div', { class: `split ${tot ? '' : 'empty'} ${extra}`, role: 'img', 'aria-label': tot ? `${a.name} ${Math.round(pa)} %, ${b.name} ${100 - Math.round(pa)} %` : 'Sin datos' },
     h('div', { class: 'seg', 'data-zero': pa < 0.5 ? '1' : '0', style: `width:${pa}%;background:${a.color}` }),
-    h('div', { class: 'seg', 'data-zero': 100 - pa < 0.5 ? '1' : '0', style: `width:${100 - pa}%;background:${b.color}` }));
+    h('div', { class: 'seg', 'data-zero': 100 - pa < 0.5 ? '1' : '0', style: `width:${100 - pa}%;background:${b.color}` }),
+    ambos && h('i', { class: 'mid' }));
 }
 
-function whoLine(totals) {
+function whoLine(totals, { hero = false } = {}) {
   const tot = S.users.reduce((s, u) => s + (totals[u.id] || 0), 0);
+  const [a, b] = S.users;
+  const ta = totals[a.id] || 0, tb = totals[b.id] || 0;
+  // El porcentaje solo se enseña cuando hay minutos de las dos personas: con una a cero, «0 %» o un
+  // «100 %» de la otra no informan de nada. En el hero, además, un cero se lee «Sin apuntar».
+  const conPct = tot > 0 && ta > 0 && tb > 0;
   // Se redondea el porcentaje de la primera persona y la otra recibe el complemento: redondeando cada
   // uno por su cuenta, 75 y 45 min salían 63 % y 38 % (101 %) y parecía que la app no sabía sumar.
-  const primero = tot ? Math.round(((totals[S.users[0].id] || 0) / tot) * 100) : null;
-  const pct = (u) => (u.id === S.users[0].id ? primero : 100 - primero);
+  const primero = conPct ? Math.round((ta / tot) * 100) : null;
+  const pct = (u) => (u.id === a.id ? primero : 100 - primero);
   const cell = (u) => h('div', null,
     h('div', { class: 'n' }, h('span', { class: 'dot', style: `background:${u.color}` }), u.id === S.me ? `${u.name} (tú)` : u.name),
-    h('div', { class: 't' }, `${fmtDur(totals[u.id] || 0)}${tot ? ` · ${pct(u)} %` : ''}`));
-  return h('div', { class: 'who' }, cell(S.users[0]), cell(S.users[1]));
+    h('div', { class: 't' }, hero && !(totals[u.id] || 0)
+      ? 'Sin apuntar'
+      : `${fmtDur(totals[u.id] || 0)}${conPct ? ` · ${pct(u)} %` : ''}`));
+  return h('div', { class: 'who' }, cell(a), cell(b));
 }
 
 // «Ana 0 min · Luis 35 min» se lee mal: al que no tiene minutos en esa tarea no se le nombra.
@@ -569,6 +591,73 @@ function taskSheet(t) {
   });
 }
 
+// Hoja «Todas las tareas»: la lista completa, con buscador (sin mayúsculas ni acentos) y grupos que
+// despliegan sus partes. Aquí sí va el recuento: es gestión, no registro. Tocar una tarea apunta.
+function allTasksSheet(opts) {
+  const open = opts?.openGroup ? new Set([opts.openGroup]) : new Set();
+  let texto = '';
+  sheet(() => {
+    const live = S.tasks.filter((t) => !t.archived);
+    const roots = live.filter((t) => !t.parent_id).sort((x, y) => x.sort - y.sort);
+    const kidsOf = (id) => live.filter((t) => t.parent_id === id).sort((x, y) => x.sort - y.sort);
+    const q = () => norm(texto.trim());
+    const hit = (t) => !q() || norm(t.name).includes(q());
+
+    const leaf = (t, child) => h('button', { class: `srow${child ? ' child' : ''}`, onclick: () => taskSheet(t) },
+      h('span', { class: 'em' }, t.emoji),
+      h('span', { class: 'main' }, h('b', null, t.name)));
+    const grupo = (g, n, isOpen) => h('button', {
+      class: 'srow', 'aria-expanded': String(isOpen),
+      onclick: () => { if (isOpen) open.delete(g.id); else open.add(g.id); paint(); },
+    },
+      h('span', { class: 'em' }, g.emoji),
+      h('span', { class: 'main' }, h('b', null, g.name), h('span', null, `${n} ${n === 1 ? 'parte' : 'partes'}`)),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, isOpen ? '▾' : '▸'));
+
+    const rows = () => {
+      const out = [];
+      for (const t of roots) {
+        if (!isGroup(t)) { if (hit(t)) out.push(leaf(t, false)); continue; }
+        const kids = kidsOf(t.id);
+        const casan = q() ? kids.filter(hit) : kids;
+        if (q() && !hit(t) && !casan.length) continue;
+        const isOpen = q() ? true : open.has(t.id);
+        out.push(grupo(t, kids.length, isOpen));
+        if (isOpen) out.push(...casan.map((c) => leaf(c, true)));
+      }
+      return out;
+    };
+
+    const list = h('div', { class: 'slist' });
+    const vacio = h('div', { class: 'empty', hidden: true },
+      h('div', { class: 'ec' }, icon('search')),
+      h('h3', null, 'Sin resultados'),
+      h('p', null, `Ninguna tarea coincide con «${texto}».`));
+    const pista = h('div', { class: 'hint' }, 'Toca para apuntar. Los grupos abren sus partes.');
+    const paint = () => {
+      const nodes = rows();
+      list.replaceChildren(...nodes);
+      list.hidden = !nodes.length;
+      vacio.hidden = !!nodes.length;
+      vacio.querySelector('p').textContent = `Ninguna tarea coincide con «${texto.trim()}».`;
+      pista.hidden = !!q();
+    };
+    const clear = h('button', { class: 'clear', 'aria-label': 'Borrar la búsqueda', onclick: () => { input.value = ''; texto = ''; clear.hidden = true; paint(); input.focus(); } }, '✕');
+    clear.hidden = true;
+    const input = h('input', {
+      type: 'search', placeholder: 'Buscar tarea', 'aria-label': 'Buscar tarea', autocomplete: 'off',
+      oninput: (ev) => { texto = ev.target.value; clear.hidden = !ev.target.value; paint(); },
+    });
+
+    paint();
+    return [
+      h('div', { class: 'sheethead' }, h('h2', null, 'Todas las tareas')),
+      h('div', { class: 'search' }, icon('search', 'mi'), input, clear),
+      pista, list, vacio,
+    ];
+  });
+}
+
 // Un grupo (p. ej. «Colada») abre la lista de sus subtareas.
 function groupSheet(g) {
   sheet(() => [
@@ -679,14 +768,20 @@ function homeView() {
   // El reparto del día; el de la semana y el detalle de lo apuntado están en Historial.
   nodes.push(h('section', { class: 'card balance' },
     h('div', { class: 'eyebrow' }, 'Reparto de hoy'),
-    splitBar(totals), whoLine(totals), h('div', { class: 'verdict' }, verdict(totals))));
+    splitBar(totals), whoLine(totals, { hero: true }), h('div', { class: 'verdict' }, verdict(totals))));
+
+  // Nueve casillas, sin recuentos: el grupo se marca con un chevron discreto y abre sus partes.
+  const todas = topTasks();
+  const tile = (t) => h('button', { class: 'tile', onclick: () => (isGroup(t) ? groupSheet(t) : taskSheet(t)) },
+    isGroup(t) ? h('span', { class: 'op', 'aria-hidden': 'true' }, '›') : null,
+    h('span', { class: 'plate' }, t.emoji),
+    h('span', { class: 'name' }, t.name));
 
   nodes.push(h('section', null,
     h('div', { class: 'h3' }, '¿Qué has hecho?'),
-    h('div', { class: 'grid' }, topTasks().map((t) =>
-      isGroup(t)
-        ? h('button', { class: 'tile', onclick: () => groupSheet(t) }, h('span', { class: 'plate' }, t.emoji), h('span', null, t.name), h('small', { class: 'grp' }, `${liveChildren(t).length} partes ▸`))
-        : h('button', { class: 'tile', onclick: () => taskSheet(t) }, h('span', { class: 'plate' }, t.emoji), h('span', null, t.name))))));
+    h('div', { class: 'grid' }, todas.slice(0, 9).map(tile)),
+    todas.length > 9 ? h('button', { class: 'allbtn', onclick: () => allTasksSheet() },
+      icon('grid'), 'Ver todas las tareas', h('span', { class: 'chev2', 'aria-hidden': 'true' }, '›')) : null));
 
   return h('div', { class: 'view' }, nodes);
 }
