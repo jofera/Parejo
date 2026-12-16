@@ -46,7 +46,7 @@ for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev
 const S = {
   me: Number(store.get('me')) || null,
   tab: 'home',
-  users: [], tasks: [], notes: {}, active: [], settings: {}, week: null, today: [], order: null,
+  users: [], tasks: [], notes: {}, active: [], settings: {}, week: null, today: [], order: null, home: null,
   skew: 0, histKind: 'week', histOpen: null, histTask: null, rankPeriod: 'week', rankOpen: new Set(), renderToken: 0,
   offline: false, snapAt: null, update: false,
   // Ajustes: la sección abierta (null = portada) y qué grupos están desplegados en Tareas.
@@ -306,6 +306,7 @@ function loadSnapshot() {
     if (!snap || snap.me !== S.me) return false;
     Object.assign(S, { users: snap.users, tasks: snap.tasks, notes: snap.notes, settings: snap.settings, active: snap.active, snapAt: snap.at });
     S.order = S.tasks.map((t) => t.id);
+    S.home = null; // el orden de Inicio se recalcula al abrir la app, no en cada refresco
     S.today = snap.today.filter((e) => e.start >= midnight());
     return true;
   } catch { return false; }
@@ -324,6 +325,7 @@ async function refresh() {
   S.notes = b.notes || {};
   S.settings = b.settings;
   if (!S.order) S.order = b.tasks.map((t) => t.id); // el orden por uso solo cambia al abrir la app
+  if (!S.home) S.home = b.home || null; // idem para la rejilla de Inicio
   const pos = (t) => { const i = S.order.indexOf(t.id); return i < 0 ? 1e9 + t.id : i; };
   S.tasks = [...b.tasks].sort((x, y) => pos(x) - pos(y));
   S.today = today.entries;
@@ -771,7 +773,14 @@ function homeView() {
     splitBar(totals), whoLine(totals, { hero: true }), h('div', { class: 'verdict' }, verdict(totals))));
 
   // Nueve casillas, sin recuentos: el grupo se marca con un chevron discreto y abre sus partes.
-  const todas = topTasks();
+  // El orden es el de uso que manda el servidor (lo más usado por esta persona primero); el manual
+  // (`sort`) solo desempata, y sigue mandando en Ajustes → Tareas y en la hoja «Todas las tareas».
+  const todas = S.home
+    ? [...topTasks()].sort((x, y) => {
+        const i = S.home.indexOf(x.id), j = S.home.indexOf(y.id);
+        return (i < 0 ? 1e9 + x.sort : i) - (j < 0 ? 1e9 + y.sort : j);
+      })
+    : topTasks();
   const tile = (t) => h('button', { class: 'tile', onclick: () => (isGroup(t) ? groupSheet(t) : taskSheet(t)) },
     isGroup(t) ? h('span', { class: 'op', 'aria-hidden': 'true' }, '›') : null,
     h('span', { class: 'plate' }, t.emoji),
